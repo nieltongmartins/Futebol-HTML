@@ -407,6 +407,13 @@ function beginSideChange(now,kind){
  sidesSwapped=!sidesSwapped;
  // Generate the ordinary starting formation with the new team sides, but don't display it yet.
  spawn();const target=balls.slice(),targetBall=target.find(p=>p.i===2);
+ // V12.14.1: the destination is the center of each keeper's new goal.
+ // Synchronize the oscillation/reaction state, so the first live frame cannot jump sideways.
+ for(const k of target.filter(p=>p.keeper)){
+   k.phase=0;k.offset=0;k.target=0;k.reaction=0;k.reactiveVelocity=0;k.vx=0;k.vy=0;
+   if(totoMode())k.y=k.base;
+   else{const h=goals().find(h=>h.owner===k.i);if(h){const pos=world(0,goalLine(h)-k.rad-2,h);k.x=pos.x;k.y=pos.y;}}
+ }
  if(targetBall&&oldBall?.orientation)targetBall.orientation=oldBall.orientation.slice();
  const motions=target.filter(p=>p.i!==2).map(dest=>{
    const src=oldPlayers.find(p=>p.i===dest.i&&p.uid===dest.uid)||dest;
@@ -1564,8 +1571,8 @@ function getState(){let values={};for(let el of $('settingsPanel').querySelector
 function validImage(v){return typeof v==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(v)&&v.length<64000000;}
 function imageFrom(v){return new Promise(resolve=>{if(!validImage(v)){resolve(null);return;}let im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=v;});}
 function clearCrest(i){imgs[i]=null;let el=$('crest'+i);el.classList.remove('has-image');el.textContent=i?'B':'A';}
-async function restoreState(data){if(!data||data.version!==5||!data.values||typeof data.values!=='object'||Array.isArray(data.values))throw Error('Backup incompatível');const assets=[data.images?.[0],data.images?.[1],data.logo,data.ball];const decoded=await Promise.all(assets.map(imageFrom));if(assets.some((v,i)=>v!=null&&!decoded[i]))throw Error('Uma imagem do arquivo não pôde ser restaurada.');$('neonPlayerModel').value='sphere';$('neonCrestMode').value='fixed';$('neonSphereQuality').value='auto';$('neonSphereResidual').checked=true;$('neonSphereShadow').checked=true;$('neonSphereRoll').value='100';$('netElastic').value='24';$('netFlex').value='1';$('classicVisual').value='neon';$('neonDiscStyle').value='core';$('neonTrailEnabled').checked=true;$('neonTrailLength').value='1';$('neonTitle').value='ARENA FUTEBOL';$('replayAdText').value='ARENA FUTEBOL';$('neonColor0').value='#12d6a1';$('neonColor1').value='#f4da26';$('neonColor0Second').value='#f4ffff';$('neonColor1Second').value='#164fbb';for(let i=0;i<2;i++){$('neonColor'+i+'Third').value='#f4ffff';$('neonTricolor'+i).checked=false;}$('neonRotateColors').checked=true;$('rotateExtra').checked=false;$('classicTeamSize').value='1';$('suspendedHeight').value='1.5';$('craneStyle').value='auto';$('replayOrder').value=DEFAULT_REPLAY_ORDER.join(',');for(const m of DEFAULT_REPLAY_ORDER)$(REPLAY_CAMERA_IDS[m]).checked=m==='normal';if(!Object.prototype.hasOwnProperty.call(data.values,'defensiveCoverage'))$('defensiveCoverage').checked=['sim','real'].includes(data.values.profile);for(let [id,v] of Object.entries(data.values)){let el=$(id);if(!el||!$('settingsPanel').contains(el)||el.type==='file'||!['INPUT','SELECT','TEXTAREA'].includes(el.tagName))continue;if(el.type==='checkbox')el.checked=!!v;else if(typeof v==='string'||typeof v==='number')el.value=v;}
-updateReplayConfig();syncNeonDiscOptions();neonRefs=[undefined,undefined];for(let i=0;i<2;i++){$('team'+i).oninput({target:$('team'+i)});let im=decoded[i];if(im)setCrest(i,im);else clearCrest(i);}logo=decoded[2];let b=decoded[3];ballCustom=null;savedBallSource=null;if(b){loadBallTexture(b);savedBallSource=data.ball;}else $('ballStatus').textContent='Bola 3D original.';for(const id of ['file0','file1','logo','ballFile'])$(id).value='';settings();buildNeonCrowdSvg();for(let id of ['totoBall','totoPlayer','totoBoost','totoCount','totoSpeed','totoVariation','rotationSpeed']){let output=$(id==='rotationSpeed'?'rotationValue':id+'Value');if(output)output.textContent=$(id).value;}}
+async function restoreState(data){if(!data||data.version!==5||!data.values||typeof data.values!=='object'||Array.isArray(data.values))throw Error('Backup incompatível');const assets=[data.images?.[0],data.images?.[1],data.logo,data.ball];const decoded=await Promise.all(assets.map(imageFrom));if(assets.some((v,i)=>v!=null&&!decoded[i]))throw Error('Uma imagem do arquivo não pôde ser restaurada.');$('neonPlayerModel').value='sphere';$('neonCrestMode').value='rolling';$('neonSphereQuality').value='auto';$('neonSphereResidual').checked=true;$('neonSphereShadow').checked=true;$('neonSphereRoll').value='100';$('netElastic').value='24';$('netFlex').value='1';$('classicVisual').value='neon';$('neonDiscStyle').value='core';$('neonTrailEnabled').checked=true;$('neonTrailLength').value='1';$('neonTitle').value='ARENA FUTEBOL';$('replayAdText').value='ARENA FUTEBOL';$('neonColor0').value='#12d6a1';$('neonColor1').value='#f4da26';$('neonColor0Second').value='#f4ffff';$('neonColor1Second').value='#164fbb';for(let i=0;i<2;i++){$('neonColor'+i+'Third').value='#f4ffff';$('neonTricolor'+i).checked=false;}$('neonRotateColors').checked=true;$('rotateExtra').checked=false;$('classicTeamSize').value='1';$('suspendedHeight').value='1.5';$('craneStyle').value='auto';$('replayOrder').value=DEFAULT_REPLAY_ORDER.join(',');for(const m of DEFAULT_REPLAY_ORDER)$(REPLAY_CAMERA_IDS[m]).checked=m==='normal';if(!Object.prototype.hasOwnProperty.call(data.values,'defensiveCoverage'))$('defensiveCoverage').checked=['sim','real'].includes(data.values.profile);for(let [id,v] of Object.entries(data.values)){let el=$(id);if(!el||!$('settingsPanel').contains(el)||el.type==='file'||!['INPUT','SELECT','TEXTAREA'].includes(el.tagName))continue;if(el.type==='checkbox')el.checked=!!v;else if(typeof v==='string'||typeof v==='number')el.value=v;}
+if(!$('neonCrestMode').value)$('neonCrestMode').value='rolling';updateReplayConfig();syncNeonDiscOptions();neonRefs=[undefined,undefined];for(let i=0;i<2;i++){$('team'+i).oninput({target:$('team'+i)});let im=decoded[i];if(im)setCrest(i,im);else clearCrest(i);}logo=decoded[2];let b=decoded[3];ballCustom=null;savedBallSource=null;if(b){loadBallTexture(b);savedBallSource=data.ball;}else $('ballStatus').textContent='Bola 3D original.';for(const id of ['file0','file1','logo','ballFile'])$(id).value='';settings();buildNeonCrowdSvg();for(let id of ['totoBall','totoPlayer','totoBoost','totoCount','totoSpeed','totoVariation','rotationSpeed']){let output=$(id==='rotationSpeed'?'rotationValue':id+'Value');if(output)output.textContent=$(id).value;}}
 function saveLocal(){try{localStorage.setItem(storageKey,JSON.stringify(getState()));$('storageStatus').textContent='Configurações salvas.';}catch(e){$('storageStatus').textContent='Armazenamento indisponível ou cheio. Exporte o backup JSON.';}}
 function backupMessage(t){$('storageStatus').textContent=t;}
 function exportState(){if(running||finalCoast||sideChange||periodBanner)return;try{const state=getState();if([...state.images,state.logo,state.ball].some(x=>x!=null&&!validImage(x)))throw Error('Imagem grande demais para o backup.');let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.href=u;a.download='arena-futebol-configuracoes-v10_0.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);backupMessage('Arquivo de configurações gerado com as imagens.');}catch(e){backupMessage('Não foi possível exportar: '+e.message);}}
@@ -1757,10 +1764,10 @@ function playerSphereBasis(p,eye,screenRight,roll=0){const normalize=v=>{const n
 function renderPlayerSphere(p,rad,basis=null,detail=false,im=null){
  const N=playerSphereSize(rad,detail);if(!playerSphereRasters.has(N)){const raster=makeBallRaster(N);for(const f of raster.points)f.sphereShine=f.shine+Math.pow(Math.max(0,-.35*f.x-.4*f.y+.846*f.z),16)*75;playerSphereRasters.set(N,raster);}
  const {cv,ctx,im:img,points}=playerSphereRasters.get(N),d=img.data,style=$('neonDiscStyle').value,tex=playerSphereMaterial(p.i,style),n=neonPalette(p.i).length;
- const [w,x,y,z]=$('neonRotateColors').checked?(p.orientation||[1,0,0,0]):[1,0,0,0];
+ const [w,x,y,z]=($('neonRotateColors').checked||im&&$('neonCrestMode').value!=='none')?(p.orientation||[1,0,0,0]):[1,0,0,0];
  const rows=[[1-2*(y*y+z*z),2*(x*y+w*z),2*(x*z-w*y)],[2*(x*y-w*z),1-2*(x*x+z*z),2*(y*z+w*x)],[2*(x*z+w*y),2*(y*z-w*x),1-2*(x*x+y*y)]];
  const [[a0,a1,a2],[b0,b1,b2],[c0,c1,c2]]=basis?rows.map(row=>basis.map(axis=>row[0]*axis[0]+row[1]*axis[1]+row[2]*axis[2])):rows;
- const crest=im&&$('neonCrestMode').value==='rolling'?playerSphereCrest(im):null;
+ const crest=im&&$('neonCrestMode').value!=='none'?playerSphereCrest(im):null;
  const gloss=style==='glass'?1.35:style==='core'?1.15:.85;
  for(const f of points){const X=a0*f.x+a1*f.y+a2*f.z,Y=b0*f.x+b1*f.y+b2*f.z,Z=c0*f.x+c1*f.y+c2*f.z;
    // Two hemispheres, or three longitudinal sectors. Color seams belong to the material, not the camera.
@@ -1768,7 +1775,26 @@ function renderPlayerSphere(p,rad,basis=null,detail=false,im=null){
    let light=.25+.75*f.light,shine=f.sphereShine*gloss;
    if(style==='rings')light*=.82+.18*Math.cos(Z*22);else if(style==='plasma')light*=.88+.12*Math.sin(Y*15+X*9);else if(style==='fusion')light*=.90+.10*Z;
    let R=tex[idx],G=tex[idx+1],B=tex[idx+2];
-   if(crest&&Z>0&&X*X+Y*Y<.64){const i=(Math.min(95,Math.max(0,Math.floor((X/.8+1)*48)))+96*Math.min(95,Math.max(0,Math.floor((Y/.8+1)*48))))*4,alpha=crest[i+3]/255;R=R*(1-alpha)+crest[i]*alpha;G=G*(1-alpha)+crest[i+1]*alpha;B=B*(1-alpha)+crest[i+2]*alpha;}
+   if(crest){
+     // Six circular bingo-style medallions on +/-X, +/-Y and +/-Z.
+     // The dominant component selects the nearest pole; local tangent coordinates
+     // are attached to the material and therefore roll with the quaternion.
+     const ax=Math.abs(X),ay=Math.abs(Y),az=Math.abs(Z);let U,V,pole;
+     if(ax>=ay&&ax>=az){pole=ax;U=X>0?-Z:Z;V=Y;}
+     else if(ay>=az){pole=ay;U=X;V=Y>0?-Z:Z;}
+     else{pole=az;U=Z>0?X:-X;V=Y;}
+     // Cap radius ~0.59 of sphere radius, nonoverlapping even at 90 degree spacing.
+     const edge=clip((pole-.807)*N*.64+.5,0,1);
+     if(edge>0){
+       let pr=246,pg=248,pb=249;
+       const extent=.49;
+       if(U*U+V*V<extent*extent){
+         const i=(Math.min(95,Math.max(0,Math.floor((U/extent+1)*48)))+96*Math.min(95,Math.max(0,Math.floor((V/extent+1)*48))))*4;
+         const alpha=crest[i+3]/255;pr=pr*(1-alpha)+crest[i]*alpha;pg=pg*(1-alpha)+crest[i+1]*alpha;pb=pb*(1-alpha)+crest[i+2]*alpha;
+       }
+       R+=(pr-R)*edge;G+=(pg-G)*edge;B+=(pb-B)*edge;
+     }
+   }
    d[f.p]=R*light+shine;d[f.p+1]=G*light+shine;d[f.p+2]=B*light+shine;d[f.p+3]=255*f.alpha;
  }ctx.putImageData(img,0,0);return cv;
 }
@@ -1777,7 +1803,7 @@ function drawPlayerSphere(ctx,p,x,y,rad,time,im,basis=null,detail=false,topShado
  if(topShadow&&$('neonSphereShadow').checked){ctx.save();ctx.fillStyle='#0008';ctx.beginPath();ctx.ellipse(x+rad*.16,y+rad*.44,rad*.95,rad*.70,0,0,Math.PI*2);ctx.fill();ctx.restore();}
  const texture=renderPlayerSphere(p,rad,basis,detail,im);ctx.save();ctx.shadowColor=neonColor(p.i);ctx.shadowBlur=Math.min(14,rad*.32);ctx.drawImage(texture,x-rad,y-rad,2*rad,2*rad);ctx.restore();
  ctx.save();ctx.lineWidth=Math.max(.65,rad*.035);ctx.strokeStyle='#e9ffffa0';ctx.beginPath();ctx.arc(x,y,rad*.975,0,Math.PI*2);ctx.stroke();
- if(im&&$('neonCrestMode').value==='fixed'){ctx.beginPath();ctx.arc(x,y,rad*.62,0,Math.PI*2);ctx.clip();ctx.fillStyle='#04141f';ctx.fillRect(x-rad,y-rad,2*rad,2*rad);paintFittedCrest(ctx,im,x,y,rad*1.22);}ctx.restore();
+ ctx.restore();
 }
 // V12.14: visual rolling orientation. No impulses are applied to game physics.
 function playerSphereEnabled(){return $('neonPlayerModel').value==='sphere';}
