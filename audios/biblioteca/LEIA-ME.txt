@@ -1,0 +1,1 @@
+Pasta opcional para sons adicionais. Os sons desta pasta não são reproduzidos automaticamente. Consulte LEIA-ME.md na raiz para a lista de links e os nomes dos sons já integrados.
