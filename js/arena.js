@@ -2053,9 +2053,9 @@ function drawPenaltyStadium(p,overhead=false,time=replayDrawTime??performance.no
  if(!overhead)g.drawImage(bg.front,0,0);
  const actors=[p.striker,p.keeper,p.ball].slice().sort((a,b)=>b.y-a.y);
  for(const b of actors){const x=b.x-cx,y=b.y-cy,z=(b.z||0),rad=b.rad*scale(y),foot=q(x,y,0),pos=q(x,y,overhead?0:(b.i===2?z+b.rad:b.rad*.82));if(rad<=0)continue;
- if(b.i===2||!playerSphereEnabled()||$('neonSphereShadow').checked){g.save();g.fillStyle='#00120e88';g.beginPath();g.ellipse(foot[0],foot[1],Math.max(1,rad*.83),Math.max(1,rad*(overhead?.75:.23)),0,0,Math.PI*2);g.fill();g.restore();}
+ if(b.i===2||(overhead&&(!playerSphereEnabled()||$('neonSphereShadow').checked))){g.save();g.fillStyle='#00120e88';g.beginPath();g.ellipse(foot[0],foot[1],Math.max(1,rad*.83),Math.max(1,rad*(overhead?.75:.23)),0,0,Math.PI*2);g.fill();g.restore();}
  if(b.i===2){if(overhead){g.save();g.translate(pos[0],pos[1]);g.scale(scale(y),scale(y));g.translate(-b.x,-b.y);drawFootball(b);g.restore();}else drawBallSprite(pos[0],pos[1],rad,b,[cx,cy+p.geometry.front-120,140],[-1,0,0]);}
- else {if(!overhead){g.save();g.strokeStyle=neonColor(b.i);g.lineWidth=1.5;g.shadowColor=neonColor(b.i);g.shadowBlur=8;g.beginPath();g.ellipse(foot[0],foot[1],rad*.95,Math.max(1,rad*.25),0,0,Math.PI*2);g.stroke();g.restore();}drawPlayerSphere(g,b,pos[0],pos[1],rad,time,imgs[b.i],overhead?[[-1,0,0],[0,-1,0],[0,0,1]]:playerSphereBasis(b,[cx,cy+p.geometry.front-120,140],[-1,0,0]),!overhead);}
+ else {drawPlayerSphere(g,b,pos[0],pos[1],rad,time,imgs[b.i],overhead?[[-1,0,0],[0,-1,0],[0,0,1]]:playerSphereBasis(b,[cx,cy+p.geometry.front-120,140],[-1,0,0]),!overhead);}
  }
  if(p.ball.y>=p.L&&p.ball.y<=p.L+D+p.ball.rad){g.save();g.globalAlpha=.54;net();g.restore();}
  for(const s of [-1,1])stroke(q(s*w,L,0),q(s*w,L,gh),'#f1ffff',Math.max(2,scale(L)*3.5),5);stroke(q(-w,L,gh),q(w,L,gh),'#f1ffff',Math.max(2,scale(L)*3.5),5);if(overhead)stroke(q(-w,L),q(w,L),'#effff5',Math.max(1.5,scale(L)*2.2));
