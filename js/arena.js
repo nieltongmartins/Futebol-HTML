@@ -1754,18 +1754,31 @@ function neonPaintToken(ctx,x,y,rad,team,time=replayDrawTime??performance.now(),
  if(im){ctx.save();ctx.beginPath();ctx.arc(x,y,rad*.86,0,Math.PI*2);ctx.clip();ctx.fillStyle='#04141f';ctx.fillRect(x-rad,y-rad,rad*2,rad*2);paintFittedCrest(ctx,im,x,y,rad*1.68);ctx.restore();}
 }
 // Reuse the football raster geometry, but sample a colored spherical material.
-const playerSphereRasters=new Map(),playerSphereMaterials=new Map(),playerSphereCrests=new WeakMap();
+const playerSphereGeometry=new Map(),playerSphereRasters=new Map(),playerSphereMaterials=new Map(),playerSphereCrests=new WeakMap();
 function playerSphereSize(rad,detail){const mode=$('neonSphereQuality').value;if(mode!=='auto')return {low:64,medium:96,high:128,max:256}[mode]||96;const mobile=mobileLayout.matches,heavy=balls.length>10;return detail?(rad>95?(mobile?128:224):rad>45?(mobile?96:128):64):(heavy||mobile?48:64);}
 function playerSphereMaterial(team,style){const palette=neonPalette(team),key=palette.join(',')+':'+style;let data=playerSphereMaterials.get(key);if(data)return data;
  const rgb=palette.map(c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16))),n=rgb.length,N=512;data=new Uint8ClampedArray(N*3);
  for(let i=0;i<N;i++){const a=i/N*n,j=Math.floor(a),f=a-j;const t=clip((f-.82)/.36+.5,0,1),k=t*t*(3-2*t);for(let ch=0;ch<3;ch++)data[i*3+ch]=rgb[j%n][ch]*(1-k)+rgb[(j+1)%n][ch]*k;}
  if(playerSphereMaterials.size>30)playerSphereMaterials.clear();playerSphereMaterials.set(key,data);return data;
 }
-function playerSphereCrest(im){let tex=playerSphereCrests.get(im);if(tex)return tex;const cv=document.createElement('canvas');cv.width=cv.height=96;const ct=cv.getContext('2d',{willReadFrequently:true});paintFittedCrest(ct,im,48,48,94);tex=ct.getImageData(0,0,96,96).data;playerSphereCrests.set(im,tex);return tex;}
+function playerSphereCrest(im){let tex=playerSphereCrests.get(im);if(tex)return tex;const cv=document.createElement('canvas');cv.width=cv.height=96;const ct=cv.getContext('2d',{willReadFrequently:true});
+// V12.14.3 — bigger crest fill inside the 3-D player sphere medallions.
+// Keep a tiny safety margin to avoid clipping while making the emblem much more visible.
+paintFittedCrest(ct,im,48,48,102);tex=ct.getImageData(0,0,96,96).data;playerSphereCrests.set(im,tex);return tex;}
 function playerSphereBasis(p,eye,screenRight,roll=0){const normalize=v=>{const n=Math.hypot(...v)||1;return v.map(x=>x/n);};const toward=normalize([eye[0]-p.x,eye[1]-p.y,eye[2]-p.rad]);const dot=screenRight.reduce((a,v,i)=>a+v*toward[i],0),right=normalize(screenRight.map((v,i)=>v-dot*toward[i]));const down=[toward[1]*right[2]-toward[2]*right[1],toward[2]*right[0]-toward[0]*right[2],toward[0]*right[1]-toward[1]*right[0]];return roll?[right.map((v,i)=>v*Math.cos(roll)-down[i]*Math.sin(roll)),down.map((v,i)=>v*Math.cos(roll)+right[i]*Math.sin(roll)),toward]:[right,down,toward];}
 function renderPlayerSphere(p,rad,basis=null,detail=false,im=null){
- const N=playerSphereSize(rad,detail);if(!playerSphereRasters.has(N)){const raster=makeBallRaster(N);for(const f of raster.points)f.sphereShine=f.shine+Math.pow(Math.max(0,-.35*f.x-.4*f.y+.846*f.z),16)*75;playerSphereRasters.set(N,raster);}
- const {cv,ctx,im:img,points}=playerSphereRasters.get(N),d=img.data,style=$('neonDiscStyle').value,tex=playerSphereMaterial(p.i,style),n=neonPalette(p.i).length;
+ const N=playerSphereSize(rad,detail);
+ // Separate mutable drawing surfaces by team and player. WebKit may defer
+ // drawImage(canvas), so reusing one canvas for different players is unsafe.
+ const rasterKey=N+':'+p.i+':'+(p.uid??(p.keeper?'keeper':p.number??'preview'));
+ if(!playerSphereRasters.has(rasterKey)){
+   if(playerSphereRasters.size>=128)playerSphereRasters.clear();
+   let points=playerSphereGeometry.get(N);
+   if(!points){points=makeBallRaster(N).points;for(const f of points)f.sphereShine=f.shine+Math.pow(Math.max(0,-.35*f.x-.4*f.y+.846*f.z),16)*75;playerSphereGeometry.set(N,points);}
+   const cv=document.createElement('canvas');cv.width=cv.height=N;const ctx=cv.getContext('2d');
+   playerSphereRasters.set(rasterKey,{cv,ctx,im:ctx.createImageData(N,N),points});
+ }
+ const {cv,ctx,im:img,points}=playerSphereRasters.get(rasterKey),d=img.data,style=$('neonDiscStyle').value,tex=playerSphereMaterial(p.i,style),n=neonPalette(p.i).length;
  const [w,x,y,z]=($('neonRotateColors').checked||im&&$('neonCrestMode').value!=='none')?(p.orientation||[1,0,0,0]):[1,0,0,0];
  const rows=[[1-2*(y*y+z*z),2*(x*y+w*z),2*(x*z-w*y)],[2*(x*y-w*z),1-2*(x*x+z*z),2*(y*z+w*x)],[2*(x*z+w*y),2*(y*z-w*x),1-2*(x*x+y*y)]];
  const [[a0,a1,a2],[b0,b1,b2],[c0,c1,c2]]=basis?rows.map(row=>basis.map(axis=>row[0]*axis[0]+row[1]*axis[1]+row[2]*axis[2])):rows;
@@ -1785,11 +1798,12 @@ function renderPlayerSphere(p,rad,basis=null,detail=false,im=null){
      if(ax>=ay&&ax>=az){pole=ax;U=X>0?-Z:Z;V=Y;}
      else if(ay>=az){pole=ay;U=X;V=Y>0?-Z:Z;}
      else{pole=az;U=Z>0?X:-X;V=Y;}
-     // Cap radius ~0.59 of sphere radius, nonoverlapping even at 90 degree spacing.
-     const edge=clip((pole-.807)*N*.64+.5,0,1);
+     // Larger bingo-style crest medallions so the emblem occupies more of each colored panel.
+     // The threshold stays conservative enough to avoid visible overlap between neighboring faces.
+     const edge=clip((pole-.775)*N*.72+.5,0,1);
      if(edge>0){
        let pr=246,pg=248,pb=249;
-       const extent=.49;
+       const extent=.57;
        if(U*U+V*V<extent*extent){
          const i=(Math.min(95,Math.max(0,Math.floor((U/extent+1)*48)))+96*Math.min(95,Math.max(0,Math.floor((V/extent+1)*48))))*4;
          const alpha=crest[i+3]/255;pr=pr*(1-alpha)+crest[i]*alpha;pg=pg*(1-alpha)+crest[i+1]*alpha;pb=pb*(1-alpha)+crest[i+2]*alpha;
@@ -1807,7 +1821,7 @@ function drawPlayerSphere(ctx,p,x,y,rad,time,im,basis=null,detail=false,topShado
  ctx.save();ctx.lineWidth=Math.max(.65,rad*.035);ctx.strokeStyle='#e9ffffa0';ctx.beginPath();ctx.arc(x,y,rad*.975,0,Math.PI*2);ctx.stroke();
  ctx.restore();
 }
-// V12.14: visual rolling orientation. No impulses are applied to game physics.
+// V12.14.3: visual rolling orientation and larger 3-D crests. No impulses are applied to game physics.
 function playerSphereEnabled(){return $('neonPlayerModel').value==='sphere';}
 function playerSphereAdvance(p,dx,dy,dt,oldVX=0,oldVY=0,impact=true){
  if(!p||p.i===2||!Number.isFinite(dx)||!Number.isFinite(dy))return;
