@@ -2120,14 +2120,15 @@ function drawArenaPerimeterCrowd2D(verts,gs){
  if(!cache||cache.key!==key){
    const extent=arenaStandRing(verts,142),radius=Math.ceil(Math.max(...extent.map(p=>Math.max(Math.abs(p[0]),Math.abs(p[1])))))+8;
    const layer=cache?.layer||document.createElement('canvas');layer.width=layer.height=radius*2;const ctx=layer.getContext('2d');ctx.translate(radius,radius);ctx.lineJoin='round';
-   const clear=(x,y,pad=0)=>!relGoals.some(h=>{const co=Math.cos(h.angle),si=Math.sin(h.angle),u=-x*si+y*co,v=x*co+y*si,m=24*Math.max(0,(opt.netFlex??1)-1);return v>h.L-6&&v<h.L+87+m+pad&&Math.abs(u)<half+18+pad;});
+   const clear=(x,y,pad=0)=>!relGoals.some(h=>{const co=Math.cos(h.angle),si=Math.sin(h.angle),u=-x*si+y*co,v=x*co+y*si,m=24*Math.max(0,(opt.netFlex??1)-1);return v>h.L-6&&v<h.L+72+m+pad&&Math.abs(u)<half+8+pad;});
    const lengths=verts.map((p,i)=>Math.hypot(verts[(i+1)%verts.length][0]-p[0],verts[(i+1)%verts.length][1]-p[1])),cum=[0];lengths.forEach(l=>cum.push(cum.at(-1)+l));const total=cum.at(-1),sectors=24;
    const mix=(p,q,t)=>[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t];
    const at=(ring,d)=>{d=clip(d,0,total);let i=0;while(i<lengths.length-1&&d>cum[i+1])i++;return mix(ring[i],ring[(i+1)%ring.length],(d-cum[i])/Math.max(.001,lengths[i]));};
    const poly=(ps,fill)=>{ctx.beginPath();ps.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=fill;ctx.fill();};
    const line=(a,b,color,w)=>{ctx.strokeStyle=color;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();};
    const fan=(x,y,team,phase,flag,sec,row,seat)=>{const col=stadiumCrowdColor(palettes[team],sec,row,seat),sz=4.7,m=penaltyCrowdMotion(team,phase,cheer);ctx.save();ctx.translate(x,y-m.jump*sz*.8);penaltyCrowdArms(ctx,sz,m,col);ctx.fillStyle=col+'c8';ctx.strokeStyle=col;ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(-sz,sz*.95);ctx.lineTo(-sz,sz*.15);ctx.quadraticCurveTo(-sz,-sz*.52,0,-sz*.52);ctx.quadraticCurveTo(sz,-sz*.52,sz,sz*.15);ctx.lineTo(sz,sz*.95);ctx.closePath();ctx.fill();ctx.stroke();ctx.beginPath();ctx.arc(0,-sz*.55,sz*.62,0,Math.PI*2);ctx.fill();ctx.stroke();if(flag){line([5,0],[5,-13],'#d5eff4',.9);poly([[5,-13],[15,-12+m.swing*2],[15,-6],[5,-7]],stadiumCrowdFlag(ctx,palettes[team],-13,-5));}ctx.restore();};
-   for(let row=5;row>=0;row--){const tier=Math.floor(row/2),d=18+row*15+tier*10,inner=arenaStandRing(verts,d),outer=arenaStandRing(verts,d+15),mid=arenaStandRing(verts,d+7.5);
+   // V12.14.8: fill the reserved outer strip on mobile; keep the 142 px stadium fit.
+   for(let row=6;row>=0;row--){const tier=Math.floor(row/2),d=row===6?128:18+row*15+tier*10,depth=row===6?14:15,inner=arenaStandRing(verts,d),outer=arenaStandRing(verts,d+depth),mid=arenaStandRing(verts,d+depth/2);
      for(let sec=0;sec<sectors;sec++){
        const start=sec*total/sectors+4,end=(sec+1)*total/sectors-4;if(end<=start)continue;const team=stadiumCrowdTeam(...at(mid,(start+end)/2),oneGoal);
        // Split at every original corner and along curved edges, so aisles and goals are never bridged.
