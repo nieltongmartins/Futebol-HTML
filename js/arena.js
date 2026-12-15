@@ -962,7 +962,7 @@ function resetStats(){stats={possession:pair(),touches:pair(),shots:pair(),on:pa
 function statsTick(dt){if(!stats)return;stats.clock+=dt;if(shooter!==null&&football)stats.possession[shooter]+=dt;}
 const oldTouch=registerTouch;registerTouch=function(p){const b=balls.find(q=>q.i===2),prev=stats.last;if((p.lastImpact??100)>20&&stats.clock-(stats.contactAt[p.uid]??-1)>.14){stats.contactAt[p.uid]=stats.clock;let i=p.i;stats.touches[i]++;if(prev&&prev.uid!==p.uid&&prev.team===i)stats.passes[i]++;if(p.keeper&&prev&&prev.team!==i&&prev.on){stats.defense[i]++;ArenaAudio.save();}let h=goals().find(h=>h.owner===1-i),on=false;if(h&&b){let z=local(b,h),co=Math.cos(h.angle),si=Math.sin(h.angle),v=b.vx*co+b.vy*si,u=-b.vx*si+b.vy*co;if(v>100&&z.v<goalLine(h)){stats.shots[i]++;on=Math.abs(z.u+u*(goalLine(h)-z.v)/v)<half-b.rad;if(on)stats.on[i]++;}stats.max[i]=Math.max(stats.max[i],Math.hypot(b.vx,b.vy));}stats.previous=prev;stats.last={uid:p.uid,team:i,number:p.number,at:stats.clock,on};ArenaAudio.touch(p,b);}oldTouch(p);};
 function impactEvent(b,v,post){if(finalCoast||b.i!==2||v<25)return;if(post){if(shooter!==null)stats.posts[shooter]++;flashUntil=Math.max(flashUntil||0,performance.now()+850);$('notice').textContent='NA TRAVE! Quase gol';}audioEvent(post?'post':'kick',v);}
-function goalStats(who,own,actor,number,scoredBall){let ball=balls.find(b=>b.i===2);goalBanner={who,own,number,minute:$('clock').textContent,velocity:ball?Math.round(Math.hypot(ball.vx,ball.vy)):null};if(stats){let k=who+':'+(own?'contra':number??'—');stats.scorers[k]=(stats.scorers[k]||0)+1;if(!own&&stats.previous?.team===who&&stats.previous.uid!==stats.last?.uid)stats.assist[who]++;}ArenaAudio.goal(own,scoredBall);updateStats();}
+function goalStats(who,own,actor,number,scoredBall){let ball=balls.find(b=>b.i===2);goalBanner={who,own,number,minute:$('clock').textContent,velocity:ball?Math.round(Math.hypot(ball.vx,ball.vy)):null};if(stats){let k=who+':'+(own?'contra':number??'—');stats.scorers[k]=(stats.scorers[k]||0)+1;if(!own&&stats.previous?.team===who&&stats.previous.uid!==stats.last?.uid)stats.assist[who]++;}ArenaAudio.goal(own,scoredBall,who);updateStats();}
 function syncSummaryCrests(){for(let i=0;i<2;i++){let target=$('summaryCrest'+i);if(!target)continue;target.className='crest';target.style.background=colors[i];target.classList.remove('palette-crest','palette-image');if(neonLayout())neonDecorateCrest(target,i);target.replaceChildren();if(imgs[i]){target.classList.add('has-image');target.append(crestClone(imgs[i]));}else if(!neonLayout())target.textContent=i?'B':'A';$('summaryName'+i).textContent=names[i];$('summaryScore'+i).textContent=scores[i];}}
 function closeSummaryModal(){$('endModal').classList.add('hidden');$('endModal').classList.remove('neon-details');document.body.classList.remove('summary-open');}
 function openSummaryModal(){updateStats();syncSummaryCrests();syncNeonResult();let se=$('summaryEvents');se.innerHTML=$('events').innerHTML;let ss=$('summaryStats');ss.innerHTML=$('statsRows').innerHTML||'<div class="empty">Sem estatísticas disponíveis.</div>';$('endModal').classList.remove('hidden');document.body.classList.add('summary-open');$('endModal').querySelector('.summary-card').scrollTop=0;}
@@ -2242,6 +2242,7 @@ const ARENA_AUDIO_ASSETS={
   "start": "audios/narracao/comecou.mp3",
   "goal1": "audios/narracao/gol-gol.mp3",
   "goal2": "audios/narracao/gol-longo.mp3",
+  "goalEmotion": "audios/narracao/gooool.mp3",
   "yes": "audios/narracao/yes.mp3",
   "play": "audios/narracao/grande-jogada.mp3",
   "half": "audios/narracao/meio-tempo.mp3",
@@ -2263,7 +2264,7 @@ const ARENA_AUDIO_ASSETS={
   "penPost": "audios/narracao/perigo.mp3"
 };
 // V12.12: optional narration extensions; missing sounds do not block a match.
-const EXTRA_AUDIO_KEYS=['save','intercept','longPass','extraIntro','penIntro','pretty','strongBomb','penSave','penOut','penPost','yes'];
+const EXTRA_AUDIO_KEYS=['save','intercept','longPass','extraIntro','penIntro','pretty','strongBomb','penSave','penOut','penPost','yes','goalEmotion'];
 // Only narration state, never physics: a predicted pass target belongs to one ball.
 function narrationReceiver(b,team,exclude){
  const v=Math.hypot(b.vx,b.vy);if(v<80||v>=1000)return null;
@@ -2298,15 +2299,15 @@ function narrationAfterContact(p,b,oldVz){
 // V12.4 — all match audio through one Web Audio graph. No speech synthesis or duplicate crowd.
 const ArenaAudio=(()=>{
  const keys=['voice','crowd','bounce','whistle','fx'], ids={voice:'audioVoice',crowd:'audioCrowd',bounce:'audioBounce',whistle:'audioWhistle',fx:'audioFx'}, recIds={voice:'asAudioVoice',crowd:'asAudioCrowd',bounce:'asAudioBounce',whistle:'asAudioWhistle',fx:'asAudioFx'};
- let ctx=null,channels={},master=null,ready=null,buffers={},session=0,live=false,bed=null,voice=null,whistle=null,boundaryWork=Promise.resolve(),locked=false,queue=[],lastVoice={},impactAt=-Infinity,fxAt={},impactNodes=new Set(),nodes=new Set(),chain={team:null,uid:null,count:0},danger=null,boostUntil=0,lastUpdate=0,recording=null,waiting=false,voiceEpoch=0,activePriority=0,log=[],lastBomb=-Infinity,lastPlay=-Infinity,prettyNext=false;
+ let ctx=null,channels={},master=null,ready=null,buffers={},session=0,live=false,bed=null,voice=null,whistle=null,boundaryWork=Promise.resolve(),locked=false,queue=[],lastVoice={},impactAt=-Infinity,fxAt={},impactNodes=new Set(),nodes=new Set(),chain={team:null,uid:null,count:0},danger=null,boostUntil=0,lastUpdate=0,recording=null,waiting=false,voiceEpoch=0,activePriority=0,log=[],lastBomb=-Infinity,lastPlay=-Infinity,prettyNext=false,emotionCounts=[0,0,0,0];
  const value=id=>Number($(id).value)/100, enabled=k=>k==='voice'?!!opt.voice:!!opt.sound;
  const status=t=>{$('audioStatus').textContent=t;};
  function init(){if(!opt.sound&&!opt.voice)return Promise.resolve();if(!ctx){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('Web Audio indisponível');ctx=audio??new AC();audio=ctx;master=ctx.createGain();master.connect(ctx.destination);for(const k of keys){const n=ctx.createGain();n.connect(master);channels[k]=n;}ready=Promise.all(Object.entries(ARENA_AUDIO_ASSETS).map(async ([k,path])=>{try{const response=await fetch(path,{cache:'default'});if(!response.ok)throw Error('HTTP '+response.status);buffers[k]=await ctx.decodeAudioData(await response.arrayBuffer());}catch(e){if(!EXTRA_AUDIO_KEYS.includes(k))console.warn('Arena Audio: '+path,e);}})).then(()=>{if(buffers.crowd)buffers.crowd=seamless(buffers.crowd);const base=Object.keys(buffers).filter(k=>!EXTRA_AUDIO_KEYS.includes(k)).length,extra=EXTRA_AUDIO_KEYS.filter(k=>buffers[k]).length,missing=EXTRA_AUDIO_KEYS.filter(k=>!buffers[k]).map(k=>ARENA_AUDIO_ASSETS[k].split('/').pop());status(base+' de 15 sons base + '+extra+' de '+EXTRA_AUDIO_KEYS.length+' narrações adicionais. '+(missing.length?'Opcionais ausentes: '+missing.join(', ')+'. ':'')+(base<15?' Verifique a pasta audios e abra por HTTP/HTTPS.':''));});}catch(e){status(e.message);return Promise.resolve();}}ctx.resume().catch(()=>{});mix(true);return ready;}
  function seamless(b){const n=b.length,f=Math.min(Math.round(b.sampleRate*.7),Math.floor(n/4));if(f<2)return b;const out=ctx.createBuffer(b.numberOfChannels,n-f,b.sampleRate);for(let ch=0;ch<b.numberOfChannels;ch++){const a=b.getChannelData(ch),d=out.getChannelData(ch);d.set(a.subarray(f,n-f));for(let i=0;i<f;i++){const t=i/(f-1);d[n-2*f+i]=a[n-f+i]*Math.cos(t*Math.PI/2)+a[i]*Math.sin(t*Math.PI/2);}}return out;}
  function mix(force=false){if(!ctx||!master)return;const t=ctx.currentTime,now=performance.now();master.gain.setTargetAtTime(value('volume'),t,.06);for(const k of keys){let v=enabled(k)?value(ids[k]):0;if(k==='crowd'){let level=live?1:0;if(live&&(!running&&!goalAnim&&!finalCoast)&&!waiting)level=.64;if(live&&finalCoast)level=finalCoast.kind==='final'?.55:.68;if(live&&$('audioDynamicCrowd').checked&&now<boostUntil)level=Math.min(1.65,level*1.6);if(voice&&$('audioDuck').checked)level*=1-value('audioDuckAmount');v*=level;}channels[k].gain.setTargetAtTime(v,t,k==='crowd'?.22:.05);if(recording){recording.gains[k].gain.setTargetAtTime(recording.allow[k]?value('volume'):0,t,.04);}}}
  function mark(type,key){const t=performance.now();log.push({type,key,t});if(log.length>300)log.shift();if(recording&&recording.events.length<25000){const channel=key==='crowd'?'crowd':key==='bounce'?'bounce':key==='whistle'?'whistle':'voice';recording.events.push({type,key,channel,t:Math.max(0,t-recording.start),included:recording.allow[channel]});}}
- // Extend only the long goal call by ~14%; all other sounds retain their rate.
- const goalPlaybackRate=key=>key==='goal2'?.88:1;
+ // V12.14.7: preserve the original speed of every narration, including the long goal call.
+ const goalPlaybackRate=key=>1;
  const soundDuration=key=>(buffers[key]?.duration||0)/goalPlaybackRate(key);
  function play(key,k,vol=1,offset=0,duration=null){if(!ctx||ctx.state!=='running'||!enabled(k)||!buffers[key])return null;const b=buffers[key],s=ctx.createBufferSource(),gain=ctx.createGain();s.buffer=b;const rate=goalPlaybackRate(key);s.playbackRate.value=rate;gain.gain.value=vol;s.connect(gain);gain.connect(channels[k]);const at=ctx.currentTime;let resolve;const done=new Promise(r=>resolve=r);const item={s,gain,done,key,stop(){try{s.stop();}catch(e){}finish();}};let ended=false,timer;function finish(){if(ended)return;ended=true;clearTimeout(timer);nodes.delete(item);impactNodes.delete(item);try{s.disconnect();gain.disconnect();}catch(e){}mark('end',key);resolve();}s.onended=finish;nodes.add(item);mark('start',key);try{if(duration!=null)s.start(at,offset,Math.min(duration,b.duration-offset));else s.start(at,offset);timer=setTimeout(()=>{if(!ended)item.stop();},(Math.min(duration??b.duration,b.duration-offset)/rate+1.5)*1000);}catch(e){finish();}return item;}
  function stopVoice(){voiceEpoch++;if(voice){const v=voice;voice=null;v.stop();mix();}}
@@ -2317,7 +2318,7 @@ const ArenaAudio=(()=>{
  function afterBoundary(fn){const token=session;boundaryWork.then(()=>{if(token===session)fn(performance.now());});}
  function startBed(token){if(token!==session||!live||!enabled('crowd')||bed||!buffers.crowd||!ctx||ctx.state!=='running')return;const s=ctx.createBufferSource(),gain=ctx.createGain();s.buffer=buffers.crowd;s.loop=true;gain.gain.setValueAtTime(0,ctx.currentTime);gain.gain.linearRampToValueAtTime(1,ctx.currentTime+.6);s.connect(gain);gain.connect(channels.crowd);s.start();bed={s,gain};mark('start','crowd');}
  function stopBed(fade=0){if(!bed)return;const b=bed;bed=null;const t=ctx.currentTime;try{b.gain.gain.cancelScheduledValues(t);b.gain.gain.setTargetAtTime(0,t,Math.max(.015,fade/4));b.s.onended=()=>{b.s.disconnect();b.gain.disconnect();mark('end','crowd');};b.s.stop(t+Math.max(.01,fade));}catch(e){try{b.s.disconnect();b.gain.disconnect();}catch(e){}}}
- function reset(){session++;live=false;waiting=false;locked=false;activePriority=0;queue=[];danger=null;chain={team:null,uid:null,count:0};lastVoice={};lastBomb=lastPlay=-Infinity;prettyNext=false;impactAt=-Infinity;fxAt={};boostUntil=0;boundaryWork=Promise.resolve();stopVoice();if(whistle){whistle.stop();whistle=null;}for(const n of [...nodes])n.stop();stopBed();mix();}
+ function reset(){session++;live=false;waiting=false;locked=false;activePriority=0;queue=[];danger=null;chain={team:null,uid:null,count:0};lastVoice={};lastBomb=lastPlay=-Infinity;prettyNext=false;emotionCounts=[0,0,0,0];impactAt=-Infinity;fxAt={};boostUntil=0;boundaryWork=Promise.resolve();stopVoice();if(whistle){whistle.stop();whistle=null;}for(const n of [...nodes])n.stop();stopBed();mix();}
  function start(){live=true;const token=session;init().then(()=>{startBed(token);mix();});}
  function effect(k,power=350){if(!live||finalCoast)return;const now=performance.now();if(k==='wall'||k==='post')chain={team:null,uid:null,count:0};if(k==='post'){danger={at:now+1450};boostUntil=now+2400;}if(opt.sound&&['kick','wall','bounce','post'].includes(k)&&power>=20&&now-impactAt>=95&&impactNodes.size<3){impactAt=now;const v=$('audioImpactDynamic').checked?clip(Math.sqrt(power/550),.16,1.2):.75;const item=play('bounce','bounce',v,.415,.12);if(item)impactNodes.add(item);}if(!ctx||ctx.state!=='running'||!opt.sound||!['goal','post','net'].includes(k)||now-(fxAt[k]??-Infinity)<110)return;fxAt[k]=now;const t=ctx.currentTime,dur=k==='goal'?.48:k==='post'?.14:.13,n=ctx.createOscillator(),gain=ctx.createGain();n.type=k==='post'?'triangle':'sine';n.frequency.setValueAtTime(k==='post'?780:k==='goal'?180:110,t);n.frequency.exponentialRampToValueAtTime(k==='post'?420:k==='goal'?360:45,t+dur);gain.gain.setValueAtTime(.09*clip(power/350,.25,1.4),t);gain.gain.exponentialRampToValueAtTime(.0001,t+dur);n.connect(gain);gain.connect(channels.fx);n.onended=()=>{n.disconnect();gain.disconnect();};n.start(t);n.stop(t+dur);}
  function save(){if(buffers.save&&live){danger=null;boostUntil=performance.now()+2000;narrate(['save'],2,4500);}}
@@ -2325,11 +2326,33 @@ const ArenaAudio=(()=>{
  function strongShot(power){const key=strongShotKey(power),now=performance.now();if(live&&key){boostUntil=now+2600;if(buffers[key]&&now-lastBomb>=5500&&narrate([key],1,0))lastBomb=now;}}
  function intercept(){if(buffers.intercept)narrate(['intercept'],2,4500);}
  function longPass(){if(buffers.longPass)narrate(['longPass'],1,4500);}
- function goal(own,scoredBall=null){danger=null;chain={team:null,uid:null,count:0};boostUntil=performance.now()+7000;effect('goal');narrate(own?['now','own']:upperGoalAudio(scoredBall)&&buffers.yes?['yes','goal1','goal2']:['goal1','goal2'],4,0);}
+ // Only live match goals qualify. Separate quotas for each normal/extra-time half.
+ function emotionPeriod(who){
+   if((stage!=='normal'&&stage!=='extra')||(who!==0&&who!==1))return -1;
+   const extra=stage==='extra',second=extra?extraHalf:halfDone,index=(extra?2:0)+(second?1:0);
+   const start=(extra?90:0)+(second?(extra?15:45):0),length=extra?15:45;
+   const parts=$('clock').textContent.split(':').map(Number);
+   if(parts.length!==2||!parts.every(Number.isFinite))return -1;
+   const minute=parts[0]+parts[1]/60,progress=(minute-start)/length;
+   if(progress<0||progress>1.001||emotionCounts[index]>=2)return -1;
+   const diff=scores[who]-scores[1-who]; // scores already include this goal.
+   // Equalizers and goals breaking a tie after mid-half; any close goal in the final stretch.
+   const decisive=(diff===0||diff===1)&&progress>=.5;
+   const lateClose=Math.abs(diff)<=1&&minute>=start+length-(extra?5:10);
+   return decisive||lateClose?index:-1;
+ }
+ function goal(own,scoredBall=null,who=null){
+   danger=null;chain={team:null,uid:null,count:0};boostUntil=performance.now()+7000;effect('goal');
+   if(own){narrate(['now','own'],4,0);return;}
+   const index=buffers.goalEmotion&&ctx?.state==='running'?emotionPeriod(who):-1;
+   const last=index>=0?'goalEmotion':'goal2';
+   const seq=upperGoalAudio(scoredBall)&&buffers.yes?['yes','goal1',last]:['goal1',last];
+   if(narrate(seq,4,0)&&index>=0)emotionCounts[index]++;
+ }
  function touch(p,b){if(!live||!b)return;if(chain.team!==p.i)chain={team:p.i,uid:p.uid,count:1};else if(chain.uid!==p.uid){chain.uid=p.uid;chain.count++;if(chain.count===3){const now=performance.now();if(now-lastPlay>=7000){const key=prettyNext&&buffers.pretty?'pretty':'play';if(buffers[key]&&narrate([key],1,0)){lastPlay=now;prettyNext=!prettyNext;}}boostUntil=now+2300;}}}
  function header(p,b,v){if(live&&(b.z||0)>Math.max(9,p.rad*.38)&&(b.vz||0)<-8&&v>25)narrate(['header'],2,5500);}
- // Await the actual goal sequence, including the optional Yes and the slower last call.
- function afterGoalNarration(fn){const token=session;const pending=()=>opt.voice&&ctx?.state==='running'&&(activePriority===4||queue.some(q=>q.priority===4));if(!pending()){fn();return;}const deadline=performance.now()+Math.max(6500,(['yes','goal1','goal2','now','own'].reduce((sum,key)=>sum+soundDuration(key),0)+3)*1000);const go=async()=>{while(token===session&&pending()&&performance.now()<deadline)await new Promise(r=>setTimeout(r,40));if(token===session)fn();};go();}
+ // Await the actual goal sequence, including Yes and either final call.
+ function afterGoalNarration(fn){const token=session;const pending=()=>opt.voice&&ctx?.state==='running'&&(activePriority===4||queue.some(q=>q.priority===4));if(!pending()){fn();return;}const deadline=performance.now()+Math.max(6500,(['yes','goal1','now','own'].reduce((sum,key)=>sum+soundDuration(key),0)+Math.max(soundDuration('goal2'),soundDuration('goalEmotion'))+3)*1000);const go=async()=>{while(token===session&&pending()&&performance.now()<deadline)await new Promise(r=>setTimeout(r,40));if(token===session)fn();};go();}
  function replayIntro(fn){const token=session;afterGoalNarration(()=>{if(token!==session)return;if(!opt.voice||!ctx||ctx.state!=='running'||!buffers.replay){fn();return;}const go=async()=>{queue=[];stopVoice();locked=true;activePriority=3;await phrase(['replay'],token);if(token!==session)return;locked=false;activePriority=0;fn();drain();};go();});}
  function tick(now){if(now-lastUpdate<100)return;lastUpdate=now;if(live&&ctx&&ctx.state==='running'&&!bed&&enabled('crowd'))startBed(session);if(danger&&now>=danger.at){if(stage==='pen'&&pen?.state==='flight')danger.at=now+180;else{danger=null;if(!goalAnim&&!(pen&&['net','replay'].includes(pen.state)))narrate(['danger'],2,4000);}}mix();}
  function record(){if(!ctx)return null;const dest=ctx.createMediaStreamDestination(),gains={},allow={};for(const k of keys){allow[k]=$(recIds[k]).checked;const n=ctx.createGain();n.gain.value=allow[k]?value('volume'):0;channels[k].connect(n);n.connect(dest);gains[k]=n;}recording={dest,gains,allow,start:performance.now(),events:[]};return dest;}
