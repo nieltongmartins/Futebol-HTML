@@ -1357,17 +1357,25 @@ function neonCrowdSection(i,totalSections){
 function buildNeonCrowdSvg(){
  const host=document.querySelector('#neonFoot .neon-crowd');if(!host)return;
  const palettes=stadiumCrowdPalettes(),cols=palettes.map(p=>p[0]||'#ffffff');
+ const key=JSON.stringify(palettes);if(host.dataset.paletteKey===key&&host.querySelector('svg[data-hud-palette]'))return;
+ // V12.13.4.3: inline stroke overrides the legacy .fan-a/.fan-b CSS. Keep team classes for animation.
  const teamColor=(team,sector,row,seat)=>stadiumCrowdColor(palettes[team]&&palettes[team].length?palettes[team]:[cols[team]],sector,row,seat);
  const secBase=(team,row)=>team===0?row*7:60+row*7;
- let svg='<svg viewBox="0 0 600 150" preserveAspectRatio="none" aria-hidden="true">';
+ let svg='<svg data-hud-palette="true" viewBox="0 0 600 150" preserveAspectRatio="none" aria-hidden="true">';
  svg+='<defs><filter id="hudGlowA" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="hudGlowB" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+ svg+='<defs>';
+ for(let team=0;team<2;team++){
+   const pal=palettes[team];svg+=`<linearGradient id="hudFlagPalette${team}" x1="0%" y1="0%" x2="0%" y2="100%">`;
+   pal.forEach((color,i)=>{svg+=`<stop offset="${i/pal.length}" stop-color="${color}"/><stop offset="${(i+1)/pal.length}" stop-color="${color}"/>`;});svg+='</linearGradient>';
+ }
+ svg+='</defs>';
  svg+='<rect x="0" y="0" width="600" height="150" fill="#07131d"/>';
  svg+='<path d="M18 148 Q95 68 286 74" fill="none" stroke="#3ea4ff44" stroke-width="2.2"/>';
  svg+='<path d="M582 148 Q505 68 314 74" fill="none" stroke="#3ea4ff44" stroke-width="2.2"/>';
  svg+='<g opacity=".82"><g transform="translate(24,47)"><rect x="0" y="0" width="4" height="26" rx="2" fill="#a8c5d6"/><g fill="#dff3ff"><rect x="6" y="0" width="5" height="5" rx="1.2"/><rect x="14" y="2" width="5" height="5" rx="1.2"/><rect x="22" y="4" width="5" height="5" rx="1.2"/><rect x="6" y="10" width="5" height="5" rx="1.2"/><rect x="14" y="12" width="5" height="5" rx="1.2"/><rect x="22" y="14" width="5" height="5" rx="1.2"/></g></g><g transform="translate(546,47)"><rect x="23" y="0" width="4" height="26" rx="2" fill="#a8c5d6"/><g fill="#dff3ff"><rect x="0" y="4" width="5" height="5" rx="1.2"/><rect x="8" y="2" width="5" height="5" rx="1.2"/><rect x="16" y="0" width="5" height="5" rx="1.2"/><rect x="0" y="14" width="5" height="5" rx="1.2"/><rect x="8" y="12" width="5" height="5" rx="1.2"/><rect x="16" y="10" width="5" height="5" rx="1.2"/></g></g></g>';
  const terraces=[{y:100,h:26,inset:0},{y:80,h:22,inset:18},{y:62,h:18,inset:36}];
  for(let team=0;team<2;team++){
-   const col=cols[team];
+   const col='#71818c';
    terraces.forEach((t,idx)=>{
      const left=team?312+t.inset:34;
      const width=254-t.inset;
@@ -1380,18 +1388,18 @@ function buildNeonCrowdSvg(){
    for(let i=0;i<count;i++){
      const t=(i+.5)/count, x=start+(end-start)*t + ((i%2)?1.5:-1.5), bounce=((i*13+row*7)%5)-2;
      const base=y+bounce*.35, style=`animation-delay:${-((i+row*count)%9)*.05}s`, col=teamColor(team,secBase(team,row),row,i);
-     svg+=`<g class="${cls} fan-person" style="${style}" fill="#07111a" stroke="${col}" stroke-opacity="${row===0?'.9':'.82'}" stroke-width="1.3"><circle cx="${x}" cy="${base-11}" r="${head}"/><path d="M${x-bodyW/2} ${base+10} V${base-1} Q${x-bodyW/2} ${base-7} ${x} ${base-7} Q${x+bodyW/2} ${base-7} ${x+bodyW/2} ${base-1} V${base+10}"/><path class="fan-arm" d="M${x-4.8} ${base-1} L${x-10.5} ${base-17} M${x+4.8} ${base-1} L${x+10.5} ${base-17}" fill="none" stroke-width="2.9" stroke-linecap="round"/></g>`;
+     svg+=`<g class="${cls} fan-person" style="${style};stroke:${col};fill:${neonBlend('#07111a',col,.24)}" fill="#07111a" stroke="${col}" stroke-opacity="${row===0?'.9':'.82'}" stroke-width="1.3"><circle cx="${x}" cy="${base-11}" r="${head}"/><path d="M${x-bodyW/2} ${base+10} V${base-1} Q${x-bodyW/2} ${base-7} ${x} ${base-7} Q${x+bodyW/2} ${base-7} ${x+bodyW/2} ${base-1} V${base+10}"/><path class="fan-arm" d="M${x-4.8} ${base-1} L${x-10.5} ${base-17} M${x+4.8} ${base-1} L${x+10.5} ${base-17}" fill="none" stroke-width="2.9" stroke-linecap="round"/></g>`;
    }
  }
  addFans(0,0,112,8,44,254); addFans(1,0,112,8,346,556);
  addFans(0,1,92,7,61,238); addFans(1,1,92,7,362,539);
  addFans(0,2,74,6,78,222); addFans(1,2,74,6,378,522);
- function addFlag(team,x,y,w=20,h=10,slot=0){ const col=teamColor(team,secBase(team,0)+slot,0,slot), cls=team?'fan-b':'fan-a'; svg+=`<g class="${cls} fan-flag"><path d="M${x} ${y+16} V${y}" stroke="#b6cddd" stroke-width="1.6"/><path d="M${x+1} ${y+1} Q${x+w*.48} ${y-2} ${x+w} ${y+2} V${y+h} Q${x+w*.46} ${y+h-3} ${x+1} ${y+h}Z" fill="${col}" stroke="none"/></g>`; }
- function addScarf(team,x,y,w=26,slot=0){ const col=teamColor(team,secBase(team,1)+slot,1,slot), cls=team?'fan-b':'fan-a'; svg+=`<g class="${cls} fan-flag"><path d="M${x-w/2} ${y} Q${x} ${y-8} ${x+w/2} ${y}" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round"/><path d="M${x-w/2-3} ${y-1} v7 M${x+w/2+3} ${y-1} v7" stroke="${col}" stroke-width="2" stroke-linecap="round"/></g>`; }
+ function addFlag(team,x,y,w=20,h=10,slot=0){ const col=teamColor(team,secBase(team,0)+slot,0,slot), cls=team?'fan-b':'fan-a'; svg+=`<g class="${cls} fan-flag"><path d="M${x} ${y+16} V${y}" stroke="#b6cddd" stroke-width="1.6"/><path d="M${x+1} ${y+1} Q${x+w*.48} ${y-2} ${x+w} ${y+2} V${y+h} Q${x+w*.46} ${y+h-3} ${x+1} ${y+h}Z" fill="url(#hudFlagPalette${team})" stroke="none"/></g>`; }
+ function addScarf(team,x,y,w=26,slot=0){ const col=palettes[team][slot%palettes[team].length], cls=team?'fan-b':'fan-a'; svg+=`<g class="${cls} fan-flag"><path d="M${x-w/2} ${y} Q${x} ${y-8} ${x+w/2} ${y}" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round"/><path d="M${x-w/2-3} ${y-1} v7 M${x+w/2+3} ${y-1} v7" stroke="${col}" stroke-width="2" stroke-linecap="round"/></g>`; }
  addFlag(0,54,56,20,10,0); addFlag(0,94,69,18,9,1); addFlag(0,132,55,20,10,2); addScarf(0,180,56,26,3); addScarf(0,226,73,22,4);
  addFlag(1,526,56,20,10,0); addFlag(1,486,69,18,9,1); addFlag(1,448,55,20,10,2); addScarf(1,402,56,26,3); addScarf(1,356,73,22,4);
  svg+='<line class="divider" x1="300" y1="58" x2="300" y2="122"/>';
- host.innerHTML=svg+'</svg>';
+ host.innerHTML=svg+'</svg>';host.dataset.paletteKey=key;
 }
 // V8.8: 24 alternating fixed sectors, three tiers, flags and recorded reactions.
 function drawNeonReplayCrowd(s,verts,rot,cam,screen,poly,focal,near,W,top,H,craneGoal=null){
@@ -1647,6 +1655,7 @@ function neonSet(id,t){const e=$(id);t=String(t);if(e.textContent!==t)e.textCont
 function neonAbbr(i){const n=names[i].trim();return /^Time Azul$/i.test(n)?'AZU':/^Time Vermelho$/i.test(n)?'VER':shortName(n)||String(i+1);}
 function neonCrest(id,i){const el=$(id);neonDecorateCrest(el,i);if(imgs[i])el.replaceChildren(crestClone(imgs[i]));else el.replaceChildren();}
 function syncNeonHUD(){if(!neonLayout())return;
+ buildNeonCrowdSvg();
  for(let i=0;i<2;i++){const col=neonColor(i);document.body.style.setProperty(i?'--n-b':'--n-a',col);neonSet('neonName'+i,neonAbbr(i));const e=$('neonCrest'+i);const paletteKey=neonPalette(i).join(',');if(neonRefs[i]!==imgs[i]||e.dataset.palette!==paletteKey){neonCrest('neonCrest'+i,i);neonRefs[i]=imgs[i];e.dataset.palette=paletteKey;}}
  neonSet('neonHeading',neon2Layout()?'NEON SOCCER ARENA':($('neonTitle').value.trim()||'ARENA FUTEBOL'));const direct=$('mode').value==='penalty',inPen=pen&&['pen','penEnd'].includes(stage),penScore=inPen?pen.results.map(r=>r.filter(Boolean).length):[0,0];neonSet('n2ScoreText',(direct?penScore:scores).join(' - '));neonSet('neonPenaltyHud',inPen?(direct?'COBRANÇA · ':'PÊNALTIS '+penScore.join(' - ')+' · ')+(stage==='penEnd'?'ENCERRADO':neonAbbr(pen.team)):direct?'DISPUTA DE PÊNALTIS':'');
  const marks=$('neonPenaltyMarks');marks.hidden=!inPen;if(inPen){const key=JSON.stringify(pen.results);if(marks.dataset.key!==key){marks.dataset.key=key;marks.replaceChildren();for(let i=0;i<2;i++){const row=document.createElement('div');row.className='neon-pen-row';for(let j=0;j<Math.max(5,pen.results[0].length,pen.results[1].length);j++){const v=pen.results[i][j],mark=document.createElement('span');mark.className=v===undefined?'pending':v?'ok':'no';mark.textContent=v===undefined?'·':v?'✓':'×';mark.title=neonAbbr(i)+' · cobrança '+(j+1);row.append(mark);}marks.append(row);}}}neonSet('neonPhase',$('phase').textContent);neonSet('neonClock',$('clock').textContent);
