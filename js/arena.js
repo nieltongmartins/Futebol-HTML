@@ -996,7 +996,7 @@ function exclusiveReplayModes(isPenalty=false){return replayModes(isPenalty).fil
 function exclusiveReplayEnabled(isPenalty=false){return exclusiveReplayModes(isPenalty).length>0;}
 function matchExclusiveReplay(){return exclusiveReplayEnabled(false)&&['classic','football','toto'].includes($('mode').value);}
 function ballReplayDuration(fs,normalDuration){const sourceDuration=Math.max(0,fs.at(-1).time-fs[0].time);return Math.ceil(Math.max(normalDuration*2,sourceDuration/BALL_REPLAY_RATE));}
-function replaySchedule(fs,normalDuration,isPenalty=false){let end=0;return replayModes(isPenalty).map(mode=>{const start=end;end+=Math.max(1,Math.round(Math.round(.65*(mode==='normal'?Math.max(normalDuration,fs.at(-1).time-fs[0].time):ballReplayDuration(fs,normalDuration)))*(mode==='crane'?.9:.8)));return {mode,start,end};});}
+function replaySchedule(fs,normalDuration,isPenalty=false){let end=0;return replayModes(isPenalty).map(mode=>{const start=end;end+=Math.max(1,Math.round(.65*(mode==='normal'?Math.max(normalDuration,fs.at(-1).time-fs[0].time):ballReplayDuration(fs,normalDuration))));return {mode,start,end};});}
 function replayTotalDuration(fs,normalDuration,isPenalty=false){return replaySchedule(fs,normalDuration,isPenalty).at(-1)?.end||0;}
 function replaySegment(record,normalDuration,isPenalty,now){const schedule=replaySchedule(record.frames,normalDuration,isPenalty),elapsed=Math.max(0,now-record.start);if(!schedule.length)return null;const index=schedule.findIndex(s=>elapsed<s.end),i=index<0?schedule.length-1:index,seg=schedule[i];return {record,index:i,count:schedule.length,mode:seg.mode,end:seg.end,progress:clip((elapsed-seg.start)/(seg.end-seg.start),0,1),normalDuration,isPenalty};}
 let displayedReplay=null;
@@ -2346,8 +2346,9 @@ const ArenaAudio=(()=>{
    danger=null;chain={team:null,uid:null,count:0};boostUntil=performance.now()+7000;effect('goal');
    if(own){narrate(['now','own'],4,0);return;}
    const index=buffers.goalEmotion&&ctx?.state==='running'?emotionPeriod(who):-1;
-   const last=index>=0?'goalEmotion':'goal2';
-   const seq=upperGoalAudio(scoredBall)&&buffers.yes?['yes','goal1',last]:['goal1',last];
+   // V12.14.9: the emotional recording already contains the full goal call.
+   const seq=index>=0?['goalEmotion']:['goal1','goal2'];
+   if(upperGoalAudio(scoredBall)&&buffers.yes)seq.unshift('yes');
    if(narrate(seq,4,0)&&index>=0)emotionCounts[index]++;
  }
  function touch(p,b){if(!live||!b)return;if(chain.team!==p.i)chain={team:p.i,uid:p.uid,count:1};else if(chain.uid!==p.uid){chain.uid=p.uid;chain.count++;if(chain.count===3){const now=performance.now();if(now-lastPlay>=7000){const key=prettyNext&&buffers.pretty?'pretty':'play';if(buffers[key]&&narrate([key],1,0)){lastPlay=now;prettyNext=!prettyNext;}}boostUntil=now+2300;}}}
