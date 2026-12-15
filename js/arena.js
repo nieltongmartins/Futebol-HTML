@@ -81,7 +81,7 @@ function startGoalAnimation(src,h,now,index){
   const goalIndex=goals().findIndex(k=>k.angle===h.angle);
   const classic=src.i!==2;
   const replayShooter=selectReplayShooter(src,h,index);
-  neonTraceScene();
+  playerSphereFlush();neonTraceScene();
   beginReplay(src,now,{goalAngle:h.angle,goalIndex,scoringTeam:index,classic,focusUid:classic?src.uid:null,shooterUid:replayShooter?.uid??null,shooterTeam:replayShooter?.team??index,shooterNumber:replayShooter?.number??null});
   const sideLimit=Math.max(0,half-src.rad-2), depth=Math.max(72,2*src.rad+6), frontLimit=L-src.rad*1.25;
   goalAnim={obj:{...src}, angle:h.angle, start:now, netEnd:now+duration, end:now+duration, depth, sideLimit, frontLimit, goalIndex,scoringTeam:index};
@@ -160,8 +160,8 @@ function tickGoalAnimation(now,dt){
     if(Math.abs(u)>A.sideLimit){u=Math.sign(u)*A.sideLimit;if(u*vu>0){goalWaves.push({index:A.goalIndex,u:-u,surface:'side',at:now,strength:netVisualStrength(Math.abs(vu),5,14,.028),duration:1100});vu*=-netRestitution('side');}}
     if(v<front){if(vv<0)vv*=.93; if(v<front-o.rad*2.2){v=front-o.rad*2.2; vv=Math.abs(vv)*.14;}}
     if(v>back){v=back;if(vv>0){audioEvent("net",vv);goalWaves.push({index:A.goalIndex,u:-u,at:now,strength:netVisualStrength(vv,5,14,.028),duration:Math.max(1,A.netEnd-now)});vv*=-netRestitution('back');vu*=.72;}}
-    const pos=world(u,v,h);o.x=pos.x;o.y=pos.y;o.vx=vv*co-vu*si;o.vy=vv*si+vu*co;
-    o.z=0;o.vz=0;o.omega=(o.omega||0)*Math.exp(-2.6*step);o.angle=(o.angle||0)+o.omega*step;if(o.i===2)advanceBallRoll(o,step);else if(neonLayout())neonTrace(o,step);
+    const oldX=o.x,oldY=o.y,oldVX=o.vx,oldVY=o.vy,pos=world(u,v,h);o.x=pos.x;o.y=pos.y;o.vx=vv*co-vu*si;o.vy=vv*si+vu*co;
+    o.z=0;o.vz=0;o.omega=(o.omega||0)*Math.exp(-2.6*step);o.angle=(o.angle||0)+o.omega*step;if(o.i===2)advanceBallRoll(o,step);else {playerSphereAdvance(o,o.x-oldX,o.y-oldY,step,oldVX,oldVY);if(neonLayout())neonTrace(o,step);}
   }
   neonTraceScene(dt);
   const done=now>=A.netEnd&&(!physical||netBallResting(o));
@@ -348,6 +348,7 @@ function tickFinalCoast(now){
  for(const m of A.motion){m.b.vx=m.vx;m.b.vy=m.vy;m.b.omega=m.omega;}
  while(A.elapsed<until-1e-8){
    const real=Math.min(.008,until-A.elapsed),f=factor(A.elapsed+real*.5),dt=real*f;A.elapsed+=real;
+   const rollSample=playerSphereSample(A.motion.map(m=>m.b),dt);
    if(!A.isPen){arenaAngle=(arenaAngle+A.rate*dt)%(2*Math.PI);advanceClassicObstacles(dt);}
    for(const m of A.motion){const b=m.b;
      if(A.isToto&&b.i!==2){[b.y,b.vy]=coastBound(b.y+b.vy*dt,b.vy,b.base-b.amp,b.base+b.amp);b.vx=0;b.phase=(b.phase||0)+dt*(b.f||1);b.ring=(b.ring||0)+5*dt;continue;}
@@ -362,7 +363,7 @@ function tickFinalCoast(now){
      else if(b===pen.ball&&b.y>=pen.L&&Math.abs(b.x-cx)<pen.w/2+b.rad){const span=Math.max(0,pen.w/2-b.rad);let [x,vx]=coastBound(b.x-cx,b.vx,-span,span);b.x=cx+x;b.vx=vx;if(b.y>pen.L+72-b.rad){b.y=pen.L+72-b.rad;b.vy=-Math.abs(b.vy)*.24;}}
    }
    if(!A.isPen){coastCollisions(A.motion,A.isToto);for(const m of A.motion)if(!m.b.keeper&&(!A.isToto||m.b.i===2)){boundary(m.b);coastNet(m.b);}}
-   if(neonLayout())for(const m of A.motion)neonTrace(m.b,real);
+   playerSphereCommit(rollSample);if(neonLayout())for(const m of A.motion)neonTrace(m.b,real);
  }
  const scale=factor(until);
  for(const m of A.motion){const b=m.b;m.vx=b.vx;m.vy=b.vy;m.omega=b.omega;b.vx*=scale;b.vy*=scale;b.omega*=scale;if(until>=T){b.vx=b.vy=b.vz=b.omega=b.rollX=b.rollY=0;b.z=0;b.sprinting=false;b.trailPath=[[b.x,b.y]];b.trailLast=[b.x,b.y];b.trailDir=null;}}
@@ -437,10 +438,10 @@ function tickSideChange(now){
    for(let i=0;i<movers.length;i++){const p=movers[i];for(let j=i+1;j<movers.length;j++){const q=movers[j];let dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy),gap=p.rad+q.rad+2;if(d>=gap)continue;if(d<1e-6){dx=Math.cos((i+j)*2.4);dy=Math.sin((i+j)*2.4);d=1;}const k=(gap-d)*influence*.5/d;p.x-=dx*k;p.y-=dy*k;q.x+=dx*k;q.y+=dy*k;}
    for(const q of fixed){let dx=p.x-q.x,dy=p.y-q.y,d=Math.hypot(dx,dy),gap=p.rad+q.rad+2;if(d>=gap)continue;if(d<1e-6){dx=Math.cos(i*2.4);dy=Math.sin(i*2.4);d=1;}const k=(gap-d)*influence/d;p.x+=dx*k;p.y+=dy*k;}}
  }
- for(const p of movers){p.vx=dt?(p.x-p.prevX)/dt:0;p.vy=dt?(p.y-p.prevY)/dt:0;p.sprinting=false;p.trailPath=[[p.x,p.y]];p.trailLast=[p.x,p.y];p.trailIdle=0;p.trailDir=null;}
+ for(const p of movers){p.vx=dt?(p.x-p.prevX)/dt:0;p.vy=dt?(p.y-p.prevY)/dt:0;playerSphereAdvance(p,p.x-p.prevX,p.y-p.prevY,dt,0,0,false);p.sprinting=false;p.trailPath=[[p.x,p.y]];p.trailLast=[p.x,p.y];p.trailIdle=0;p.trailDir=null;}
  if(elapsed<SIDE_CHANGE_MS)return;
  // Finish the entire visible crossing before showing the next start announcement.
- sideChange=null;balls=A.target;frames=[];lastFrame=0;
+ for(const m of A.motions){m.dest.orientation=m.src.orientation?.slice();m.dest.sphereSpin=0;}sideChange=null;balls=A.target;frames=[];lastFrame=0;
  preparePeriodStart(now,A.kind);
 }
 function drawPeriodBanner(now){
@@ -756,7 +757,7 @@ $('ballDefault').onclick=()=>{ballRequest++;ballCustom=null;$('ballFile').value=
 
 /* V5 modules */
 // Module 1: settings and physics. All values are cached outside the inner loop.
-const newControlIds=['netElastic','netFlex','replayAdText','neonDiscStyle','neonTrailEnabled','neonTrailLength','classicVisual','neonTitle','neonColor0','neonColor1','neonColor0Second','neonColor1Second','neonColor0Third','neonColor1Third','neonTricolor0','neonTricolor1','neonRotateColors','normalReplay','replayProfile','replayOrder','resetReplayOrder','sideGoalModel','classicObstacles','footballSprint','suspendedReplay','craneReplay','craneStyle','frontGoalReplay','suspendedHeight','keeperBoost','penBall','profile','friction','mass','curve','elastic','kickPower','air','airChance','ai','avoidOwn','defensiveCoverage','reactKeeper','attributes','fatigue','freeSprint','directional','cooldown','coordinated','environment','replayEnabled','ballReplay','keeperGoalReplay','shooterReplay','oppositeKeeperReplay','camera','sound','volume','voice','audioVoice','audioCrowd','audioBounce','audioWhistle','audioFx','audioDuckAmount','audioDuck','audioDynamicCrowd','audioImpactDynamic','savePrefs','restorePrefs','exportPrefs','importPrefs'];
+const newControlIds=['neonPlayerModel','neonCrestMode','neonSphereQuality','neonSphereResidual','neonSphereShadow','neonSphereRoll','netElastic','netFlex','replayAdText','neonDiscStyle','neonTrailEnabled','neonTrailLength','classicVisual','neonTitle','neonColor0','neonColor1','neonColor0Second','neonColor1Second','neonColor0Third','neonColor1Third','neonTricolor0','neonTricolor1','neonRotateColors','normalReplay','replayProfile','replayOrder','resetReplayOrder','sideGoalModel','classicObstacles','footballSprint','suspendedReplay','craneReplay','craneStyle','frontGoalReplay','suspendedHeight','keeperBoost','penBall','profile','friction','mass','curve','elastic','kickPower','air','airChance','ai','avoidOwn','defensiveCoverage','reactKeeper','attributes','fatigue','freeSprint','directional','cooldown','coordinated','environment','replayEnabled','ballReplay','keeperGoalReplay','shooterReplay','oppositeKeeperReplay','camera','sound','volume','voice','audioVoice','audioCrowd','audioBounce','audioWhistle','audioFx','audioDuckAmount','audioDuck','audioDynamicCrowd','audioImpactDynamic','savePrefs','restorePrefs','exportPrefs','importPrefs'];
 const opt={};const num=id=>Number($(id).value),yes=id=>$(id).checked,clip=(x,a,b)=>Math.max(a,Math.min(b,x));
 function readOptions(){opt.netElastic=clip(num('netElastic')/100,0,.8);opt.netFlex=clip(num('netFlex'),.5,3);$('netElasticOut').textContent=Math.round(opt.netElastic*100)+'%';$('netFlexOut').textContent=opt.netFlex.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'×';opt.suspendedHeight=clip(num('suspendedHeight')||1.5,1,5);$('suspendedHeightOut').textContent=opt.suspendedHeight.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'×';$('keeperBoostOut').textContent=num('keeperBoost').toFixed(1)+'×';opt.keeperBoost=num('keeperBoost');$('penBallValue').textContent=$('penBall').value;for(const id of ['friction','mass','curve','elastic','kickPower','airChance','volume']){opt[id]=num(id)/100;$(id+'Out').textContent=num(id)+'%';}for(const id of ['air','reactKeeper','attributes','fatigue','freeSprint','directional','cooldown','coordinated','replayEnabled','ballReplay','keeperGoalReplay','shooterReplay','oppositeKeeperReplay','suspendedReplay','craneReplay','frontGoalReplay','camera','sound','voice'])opt[id]=yes(id);opt.normalReplay=yes('normalReplay');opt.replayEnabled=opt.replayEnabled&&replayCameraOrder().some(m=>$(REPLAY_CAMERA_IDS[m]).checked);opt.ai=num('ai');opt.avoidOwn=yes('avoidOwn');opt.defensiveCoverage=yes('defensiveCoverage');opt.environment=$('environment').value;opt.original=$('profile').value==='original';opt.footballSprint=yes('footballSprint');opt.classicObstacles=num('classicObstacles');}
 const presets={original:[0,32,0,98,100,0,25,false,false,false,false,false,false,false,false],arcade:[8,28,35,95,120,0,20,false,false,false,true,true,false,false,false],sim:[22,32,35,90,108,1,15,true,true,true,true,true,true,true,true],real:[42,36,65,82,105,2,25,true,true,true,true,true,true,true,true]};
@@ -1277,7 +1278,7 @@ function drawReplayCamera(fs,progress,mode,isPenalty=false){
    }
  }
  for(const h of s.goals)goalMesh(h);
- function sprite(p,obstacle=false){if(hiddenUid!=null&&p.uid===hiddenUid)return;const center=cam([p.x,p.y,p.rad]);if(center[2]<near)return;const d=center[2],q=screen(center),rad=Math.min(Math.max(W,H)*.28,p.rad*focal/d);if(q[0]+rad<0||q[0]-rad>W||q[1]+rad<top||q[1]-rad>top+H)return;const foot=cam([p.x,p.y,0]);if(foot[2]>near){const xy=screen(foot);g.fillStyle='#06170b70';g.beginPath();g.ellipse(xy[0],xy[1],rad*.8,Math.max(1,rad*.18),0,0,Math.PI*2);g.fill();}queue.push({d,draw:()=>{if(neon&&!obstacle)neonPaintRecordedTrail(g,p,(x,y)=>{const t=cam([x,y,p.rad]);if(t[2]<near)return null;const xy=screen(t);return [xy[0],xy[1],Math.min(Math.max(W,H)*.28,p.rad*focal/t[2])];});if(obstacle){
+ function sprite(p,obstacle=false){if(hiddenUid!=null&&p.uid===hiddenUid)return;const center=cam([p.x,p.y,p.rad]);if(center[2]<near)return;const d=center[2],q=screen(center),rad=Math.min(Math.max(W,H)*.28,p.rad*focal/d);if(q[0]+rad<0||q[0]-rad>W||q[1]+rad<top||q[1]-rad>top+H)return;const foot=cam([p.x,p.y,0]);if(foot[2]>near&&(!neon||!playerSphereEnabled()||$('neonSphereShadow').checked)){const xy=screen(foot);g.fillStyle='#06170b70';g.beginPath();g.ellipse(xy[0],xy[1],rad*.8,Math.max(1,rad*.18),0,0,Math.PI*2);g.fill();}queue.push({d,draw:()=>{if(neon&&!obstacle)neonPaintRecordedTrail(g,p,(x,y)=>{const t=cam([x,y,p.rad]);if(t[2]<near)return null;const xy=screen(t);return [xy[0],xy[1],Math.min(Math.max(W,H)*.28,p.rad*focal/t[2])];});if(obstacle){
  g.save();
  const height=Math.max(p.rad*3.8,28), cylRad=Math.max(8,p.rad*.92), sides=28, TAU=Math.PI*2;
  const pt=(ang,z)=>[p.x+cylRad*Math.cos(ang),p.y+cylRad*Math.sin(ang),z];
@@ -1320,7 +1321,7 @@ function drawReplayCamera(fs,progress,mode,isPenalty=false){
      }
    }
  g.restore();
- }else if(neon){neonPaintToken(g,q[0],q[1],rad,p.i,s.time,imgs[p.i]);}else{g.save();g.beginPath();g.arc(...q,rad,0,Math.PI*2);if(neon&&!obstacle){g.save();g.shadowColor=neonColor(p.i);g.shadowBlur=Math.min(24,rad*.6);g.fillStyle='#04141f';g.fill();g.lineWidth=clip(rad*.10,2,5);g.strokeStyle=neonColor(p.i);g.stroke();g.restore();}if(!obstacle&&imgs[p.i]){g.clip();g.fillStyle=colors[p.i];g.fillRect(q[0]-rad,q[1]-rad,2*rad,2*rad);paintFittedCrest(g,imgs[p.i],q[0],q[1],1.92*rad);}else{g.fillStyle=obstacle?'#73877d':neon?'#071c2b':colors[p.i];g.fill();g.strokeStyle=neon&&!obstacle?neonColor(p.i):'#ffffffdb';g.lineWidth=clip(rad*.08,1,5);g.stroke();if(!obstacle){g.font=`900 ${rad}px system-ui`;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText(p.i?'B':'A',...q);}}g.restore();}if(!obstacle&&opt.footballSprint&&(s.active.includes(p.uid)||p.sprinting||p.keeper&&(totoMode()||football))){g.strokeStyle='#ffd15a';g.lineWidth=clip(rad*.13,1,5);const angle=p.keeper?(p.phase||0)*1.7:(p.ring||0);for(let j=0;j<(p.keeper?3:1);j++){g.beginPath();g.arc(...q,rad*1.22,angle+j*2*Math.PI/3,angle+j*2*Math.PI/3+.82);g.stroke();}}}});}
+ }else if(neon){drawPlayerSphere(g,p,q[0],q[1],rad,s.time,imgs[p.i],playerSphereBasis(p,eye,[rx,ry,0],cranePose?.roll||0),true);}else{g.save();g.beginPath();g.arc(...q,rad,0,Math.PI*2);if(neon&&!obstacle){g.save();g.shadowColor=neonColor(p.i);g.shadowBlur=Math.min(24,rad*.6);g.fillStyle='#04141f';g.fill();g.lineWidth=clip(rad*.10,2,5);g.strokeStyle=neonColor(p.i);g.stroke();g.restore();}if(!obstacle&&imgs[p.i]){g.clip();g.fillStyle=colors[p.i];g.fillRect(q[0]-rad,q[1]-rad,2*rad,2*rad);paintFittedCrest(g,imgs[p.i],q[0],q[1],1.92*rad);}else{g.fillStyle=obstacle?'#73877d':neon?'#071c2b':colors[p.i];g.fill();g.strokeStyle=neon&&!obstacle?neonColor(p.i):'#ffffffdb';g.lineWidth=clip(rad*.08,1,5);g.stroke();if(!obstacle){g.font=`900 ${rad}px system-ui`;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText(p.i?'B':'A',...q);}}g.restore();}if(!obstacle&&opt.footballSprint&&(s.active.includes(p.uid)||p.sprinting||p.keeper&&(totoMode()||football))){g.strokeStyle='#ffd15a';g.lineWidth=clip(rad*.13,1,5);const angle=p.keeper?(p.phase||0)*1.7:(p.ring||0);for(let j=0;j<(p.keeper?3:1);j++){g.beginPath();g.arc(...q,rad*1.22,angle+j*2*Math.PI/3,angle+j*2*Math.PI/3+.82);g.stroke();}}}});}
  for(const p of s.players)sprite(p);if(s.classic){for(const o of classicObstacleDefs(s.obstaclePhase))sprite({x:cx+o.x,y:cy+o.y,rad:o.rad},true);}if(custom&&$('arenaShape').value==='obstacles')for(const [x,y] of obstacles){const v=rot(x,y);sprite({x:v[0],y:v[1],rad:12},true);} 
  const ballZ=(ball.z||0)+ball.rad,ballCenter=cam([ball.x,ball.y,ballZ]);
  if(!s.classic&&!hideBall&&ballCenter[2]>=near){
@@ -1547,7 +1548,7 @@ function replayFrame(now){
  const f0=replay.frames[0],f1=replay.frames.at(-1),t=f0.time+(f1.time-f0.time)*segment.progress;const f=interpolatedReplayFrame(replay.frames,t);
  const save=balls,ga=goalAnim,ang=arenaAngle,obs=obstaclePhase,waves=goalWaves,active=totoActive;balls=f.balls;goalAnim=f.goal;arenaAngle=f.angle;obstaclePhase=f.obstaclePhase??obs;goalWaves=f.waves;totoActive=new Set(f.active);replayDrawTime=t;baseDraw();replayDrawTime=null;balls=save;goalAnim=ga;arenaAngle=ang;obstaclePhase=obs;goalWaves=waves;totoActive=active;}
 let penFrames=[],penReplay=null,penLastFrame=0;
-function capturePenScene(now,force=false){if(!force&&now-penLastFrame<(exclusiveReplayEnabled(true)?16:40))return;penLastFrame=now;if(penFrames.at(-1)?.time===now)penFrames.pop();penFrames.push({time:now,pen:{...pen,striker:snapBall(pen.striker),keeper:snapBall(pen.keeper),ball:snapBall(pen.ball),netImpact:pen.netImpact?{...pen.netImpact}:null}});while(pen.state!=='net'&&penFrames.length>(exclusiveReplayEnabled(true)?360:130))penFrames.shift();}
+function capturePenScene(now,force=false){playerSphereFlush();if(!force&&now-penLastFrame<(exclusiveReplayEnabled(true)?16:40))return;penLastFrame=now;if(penFrames.at(-1)?.time===now)penFrames.pop();penFrames.push({time:now,pen:{...pen,striker:snapBall(pen.striker),keeper:snapBall(pen.keeper),ball:snapBall(pen.ball),netImpact:pen.netImpact?{...pen.netImpact}:null}});while(pen.state!=='net'&&penFrames.length>(exclusiveReplayEnabled(true)?360:130))penFrames.shift();}
 function drawPenReplay(now){
  const segment=replaySegment(penReplay,penReplay.duration,true,now);if(!segment)return false;
  if(segment.mode!=='normal'){drawReplayCamera(penReplay.frames,segment.progress,segment.mode,true);return true;}
@@ -1563,7 +1564,7 @@ function getState(){let values={};for(let el of $('settingsPanel').querySelector
 function validImage(v){return typeof v==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(v)&&v.length<64000000;}
 function imageFrom(v){return new Promise(resolve=>{if(!validImage(v)){resolve(null);return;}let im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=v;});}
 function clearCrest(i){imgs[i]=null;let el=$('crest'+i);el.classList.remove('has-image');el.textContent=i?'B':'A';}
-async function restoreState(data){if(!data||data.version!==5||!data.values||typeof data.values!=='object'||Array.isArray(data.values))throw Error('Backup incompatível');const assets=[data.images?.[0],data.images?.[1],data.logo,data.ball];const decoded=await Promise.all(assets.map(imageFrom));if(assets.some((v,i)=>v!=null&&!decoded[i]))throw Error('Uma imagem do arquivo não pôde ser restaurada.');$('netElastic').value='24';$('netFlex').value='1';$('classicVisual').value='neon';$('neonDiscStyle').value='core';$('neonTrailEnabled').checked=true;$('neonTrailLength').value='1';$('neonTitle').value='ARENA FUTEBOL';$('replayAdText').value='ARENA FUTEBOL';$('neonColor0').value='#12d6a1';$('neonColor1').value='#f4da26';$('neonColor0Second').value='#f4ffff';$('neonColor1Second').value='#164fbb';for(let i=0;i<2;i++){$('neonColor'+i+'Third').value='#f4ffff';$('neonTricolor'+i).checked=false;}$('neonRotateColors').checked=true;$('rotateExtra').checked=false;$('classicTeamSize').value='1';$('suspendedHeight').value='1.5';$('craneStyle').value='auto';$('replayOrder').value=DEFAULT_REPLAY_ORDER.join(',');for(const m of DEFAULT_REPLAY_ORDER)$(REPLAY_CAMERA_IDS[m]).checked=m==='normal';if(!Object.prototype.hasOwnProperty.call(data.values,'defensiveCoverage'))$('defensiveCoverage').checked=['sim','real'].includes(data.values.profile);for(let [id,v] of Object.entries(data.values)){let el=$(id);if(!el||!$('settingsPanel').contains(el)||el.type==='file'||!['INPUT','SELECT','TEXTAREA'].includes(el.tagName))continue;if(el.type==='checkbox')el.checked=!!v;else if(typeof v==='string'||typeof v==='number')el.value=v;}
+async function restoreState(data){if(!data||data.version!==5||!data.values||typeof data.values!=='object'||Array.isArray(data.values))throw Error('Backup incompatível');const assets=[data.images?.[0],data.images?.[1],data.logo,data.ball];const decoded=await Promise.all(assets.map(imageFrom));if(assets.some((v,i)=>v!=null&&!decoded[i]))throw Error('Uma imagem do arquivo não pôde ser restaurada.');$('neonPlayerModel').value='sphere';$('neonCrestMode').value='fixed';$('neonSphereQuality').value='auto';$('neonSphereResidual').checked=true;$('neonSphereShadow').checked=true;$('neonSphereRoll').value='100';$('netElastic').value='24';$('netFlex').value='1';$('classicVisual').value='neon';$('neonDiscStyle').value='core';$('neonTrailEnabled').checked=true;$('neonTrailLength').value='1';$('neonTitle').value='ARENA FUTEBOL';$('replayAdText').value='ARENA FUTEBOL';$('neonColor0').value='#12d6a1';$('neonColor1').value='#f4da26';$('neonColor0Second').value='#f4ffff';$('neonColor1Second').value='#164fbb';for(let i=0;i<2;i++){$('neonColor'+i+'Third').value='#f4ffff';$('neonTricolor'+i).checked=false;}$('neonRotateColors').checked=true;$('rotateExtra').checked=false;$('classicTeamSize').value='1';$('suspendedHeight').value='1.5';$('craneStyle').value='auto';$('replayOrder').value=DEFAULT_REPLAY_ORDER.join(',');for(const m of DEFAULT_REPLAY_ORDER)$(REPLAY_CAMERA_IDS[m]).checked=m==='normal';if(!Object.prototype.hasOwnProperty.call(data.values,'defensiveCoverage'))$('defensiveCoverage').checked=['sim','real'].includes(data.values.profile);for(let [id,v] of Object.entries(data.values)){let el=$(id);if(!el||!$('settingsPanel').contains(el)||el.type==='file'||!['INPUT','SELECT','TEXTAREA'].includes(el.tagName))continue;if(el.type==='checkbox')el.checked=!!v;else if(typeof v==='string'||typeof v==='number')el.value=v;}
 updateReplayConfig();syncNeonDiscOptions();neonRefs=[undefined,undefined];for(let i=0;i<2;i++){$('team'+i).oninput({target:$('team'+i)});let im=decoded[i];if(im)setCrest(i,im);else clearCrest(i);}logo=decoded[2];let b=decoded[3];ballCustom=null;savedBallSource=null;if(b){loadBallTexture(b);savedBallSource=data.ball;}else $('ballStatus').textContent='Bola 3D original.';for(const id of ['file0','file1','logo','ballFile'])$(id).value='';settings();buildNeonCrowdSvg();for(let id of ['totoBall','totoPlayer','totoBoost','totoCount','totoSpeed','totoVariation','rotationSpeed']){let output=$(id==='rotationSpeed'?'rotationValue':id+'Value');if(output)output.textContent=$(id).value;}}
 function saveLocal(){try{localStorage.setItem(storageKey,JSON.stringify(getState()));$('storageStatus').textContent='Configurações salvas.';}catch(e){$('storageStatus').textContent='Armazenamento indisponível ou cheio. Exporte o backup JSON.';}}
 function backupMessage(t){$('storageStatus').textContent=t;}
@@ -1665,7 +1666,7 @@ function syncNeonHUD(){if(!neonLayout())return;
 }
 function syncNeonResult(){if(!neonLayout())return;for(let i=0;i<2;i++){neonCrest('neonFinalCrest'+i,i);neonSet('neonFinalName'+i,neonAbbr(i));}neonSet('neonFinalScore',($('mode').value==='penalty'&&pen?pen.results.map(r=>r.filter(Boolean).length):scores).join(' - '));neonSet('neonVerdict',neonWinner===null?'EMPATE':'VITÓRIA');neonSet('neonWinnerName',neonWinner===null?'TUDO IGUAL':names[neonWinner]);$('endModal').style.setProperty('--result-color',neonWinner===null?'#b9d7ef':neonColor(neonWinner));$('endModal').style.setProperty('--result-palette',neonWinner===null?'#b9d7ef':neonPaletteGradient(neonWinner));neonSet('neonResultTime',$('clock').textContent+' · SIMULAÇÃO CONCLUÍDA');neonSet('neonPenaltyResult',pen?'Pênaltis: '+pen.results.map(r=>r.filter(Boolean).length).join(' - '):'');}
 function initNeon(){
- $('classicVisual').onchange=()=>{syncMobileLayout();buildNeonCrowdSvg();draw();};for(const id of ['neonTitle','neonColor0','neonColor1','neonColor0Second','neonColor1Second','neonColor0Third','neonColor1Third','neonTricolor0','neonTricolor1','neonRotateColors'])$(id).oninput=()=>{neonRefs=[undefined,undefined];syncNeonDiscOptions();syncNeonHUD();buildNeonCrowdSvg();draw();};for(const id of ['neonDiscStyle','neonTrailEnabled','neonTrailLength'])$(id).oninput=()=>{syncNeonDiscOptions();buildNeonCrowdSvg();draw();};syncNeonDiscOptions();
+ $('classicVisual').onchange=()=>{syncMobileLayout();buildNeonCrowdSvg();draw();};for(const id of ['neonTitle','neonColor0','neonColor1','neonColor0Second','neonColor1Second','neonColor0Third','neonColor1Third','neonTricolor0','neonTricolor1','neonRotateColors'])$(id).oninput=()=>{neonRefs=[undefined,undefined];syncNeonDiscOptions();syncNeonHUD();buildNeonCrowdSvg();draw();};for(const id of ['neonDiscStyle','neonTrailEnabled','neonTrailLength','neonPlayerModel','neonCrestMode','neonSphereQuality','neonSphereResidual','neonSphereShadow','neonSphereRoll'])$(id).oninput=()=>{syncNeonDiscOptions();buildNeonCrowdSvg();draw();};syncNeonDiscOptions();
  $('neonSettingsBtn').onclick=()=>{document.body.classList.remove('arena-focus');$('settingsPanel').open=true;$('settingsPanel').scrollIntoView({block:'start',behavior:'smooth'});};$('neonClose').onclick=closeSummaryModal;$('neonDetails').onclick=()=>$('endModal').classList.add('neon-details');
 }
 // V8.6 — cached procedural neon tokens, independent of collision radii and RNG.
@@ -1743,6 +1744,65 @@ function neonPaintToken(ctx,x,y,rad,team,time=replayDrawTime??performance.now(),
  // Crest is always upright; only the luminous surround rotates.
  if(im){ctx.save();ctx.beginPath();ctx.arc(x,y,rad*.86,0,Math.PI*2);ctx.clip();ctx.fillStyle='#04141f';ctx.fillRect(x-rad,y-rad,rad*2,rad*2);paintFittedCrest(ctx,im,x,y,rad*1.68);ctx.restore();}
 }
+// Reuse the football raster geometry, but sample a colored spherical material.
+const playerSphereRasters=new Map(),playerSphereMaterials=new Map(),playerSphereCrests=new WeakMap();
+function playerSphereSize(rad,detail){const mode=$('neonSphereQuality').value;if(mode!=='auto')return {low:64,medium:96,high:128,max:256}[mode]||96;const mobile=mobileLayout.matches,heavy=balls.length>10;return detail?(rad>95?(mobile?128:224):rad>45?(mobile?96:128):64):(heavy||mobile?48:64);}
+function playerSphereMaterial(team,style){const palette=neonPalette(team),key=palette.join(',')+':'+style;let data=playerSphereMaterials.get(key);if(data)return data;
+ const rgb=palette.map(c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16))),n=rgb.length,N=512;data=new Uint8ClampedArray(N*3);
+ for(let i=0;i<N;i++){const a=i/N*n,j=Math.floor(a),f=a-j;const t=clip((f-.82)/.36+.5,0,1),k=t*t*(3-2*t);for(let ch=0;ch<3;ch++)data[i*3+ch]=rgb[j%n][ch]*(1-k)+rgb[(j+1)%n][ch]*k;}
+ if(playerSphereMaterials.size>30)playerSphereMaterials.clear();playerSphereMaterials.set(key,data);return data;
+}
+function playerSphereCrest(im){let tex=playerSphereCrests.get(im);if(tex)return tex;const cv=document.createElement('canvas');cv.width=cv.height=96;const ct=cv.getContext('2d',{willReadFrequently:true});paintFittedCrest(ct,im,48,48,94);tex=ct.getImageData(0,0,96,96).data;playerSphereCrests.set(im,tex);return tex;}
+function playerSphereBasis(p,eye,screenRight,roll=0){const normalize=v=>{const n=Math.hypot(...v)||1;return v.map(x=>x/n);};const toward=normalize([eye[0]-p.x,eye[1]-p.y,eye[2]-p.rad]);const dot=screenRight.reduce((a,v,i)=>a+v*toward[i],0),right=normalize(screenRight.map((v,i)=>v-dot*toward[i]));const down=[toward[1]*right[2]-toward[2]*right[1],toward[2]*right[0]-toward[0]*right[2],toward[0]*right[1]-toward[1]*right[0]];return roll?[right.map((v,i)=>v*Math.cos(roll)-down[i]*Math.sin(roll)),down.map((v,i)=>v*Math.cos(roll)+right[i]*Math.sin(roll)),toward]:[right,down,toward];}
+function renderPlayerSphere(p,rad,basis=null,detail=false,im=null){
+ const N=playerSphereSize(rad,detail);if(!playerSphereRasters.has(N)){const raster=makeBallRaster(N);for(const f of raster.points)f.sphereShine=f.shine+Math.pow(Math.max(0,-.35*f.x-.4*f.y+.846*f.z),16)*75;playerSphereRasters.set(N,raster);}
+ const {cv,ctx,im:img,points}=playerSphereRasters.get(N),d=img.data,style=$('neonDiscStyle').value,tex=playerSphereMaterial(p.i,style),n=neonPalette(p.i).length;
+ const [w,x,y,z]=$('neonRotateColors').checked?(p.orientation||[1,0,0,0]):[1,0,0,0];
+ const rows=[[1-2*(y*y+z*z),2*(x*y+w*z),2*(x*z-w*y)],[2*(x*y-w*z),1-2*(x*x+z*z),2*(y*z+w*x)],[2*(x*z+w*y),2*(y*z-w*x),1-2*(x*x+y*y)]];
+ const [[a0,a1,a2],[b0,b1,b2],[c0,c1,c2]]=basis?rows.map(row=>basis.map(axis=>row[0]*axis[0]+row[1]*axis[1]+row[2]*axis[2])):rows;
+ const crest=im&&$('neonCrestMode').value==='rolling'?playerSphereCrest(im):null;
+ const gloss=style==='glass'?1.35:style==='core'?1.15:.85;
+ for(const f of points){const X=a0*f.x+a1*f.y+a2*f.z,Y=b0*f.x+b1*f.y+b2*f.z,Z=c0*f.x+c1*f.y+c2*f.z;
+   // Two hemispheres, or three longitudinal sectors. Color seams belong to the material, not the camera.
+   const u=(Math.atan2(Y,X)/(Math.PI*2)+1)%1;let idx=Math.min(511,Math.floor(u*512))*3;
+   let light=.25+.75*f.light,shine=f.sphereShine*gloss;
+   if(style==='rings')light*=.82+.18*Math.cos(Z*22);else if(style==='plasma')light*=.88+.12*Math.sin(Y*15+X*9);else if(style==='fusion')light*=.90+.10*Z;
+   let R=tex[idx],G=tex[idx+1],B=tex[idx+2];
+   if(crest&&Z>0&&X*X+Y*Y<.64){const i=(Math.min(95,Math.max(0,Math.floor((X/.8+1)*48)))+96*Math.min(95,Math.max(0,Math.floor((Y/.8+1)*48))))*4,alpha=crest[i+3]/255;R=R*(1-alpha)+crest[i]*alpha;G=G*(1-alpha)+crest[i+1]*alpha;B=B*(1-alpha)+crest[i+2]*alpha;}
+   d[f.p]=R*light+shine;d[f.p+1]=G*light+shine;d[f.p+2]=B*light+shine;d[f.p+3]=255*f.alpha;
+ }ctx.putImageData(img,0,0);return cv;
+}
+function drawPlayerSphere(ctx,p,x,y,rad,time,im,basis=null,detail=false,topShadow=false){
+ if(!playerSphereEnabled()){neonPaintToken(ctx,x,y,rad,p.i,time,im);return;}
+ if(topShadow&&$('neonSphereShadow').checked){ctx.save();ctx.fillStyle='#0008';ctx.beginPath();ctx.ellipse(x+rad*.16,y+rad*.44,rad*.95,rad*.70,0,0,Math.PI*2);ctx.fill();ctx.restore();}
+ const texture=renderPlayerSphere(p,rad,basis,detail,im);ctx.save();ctx.shadowColor=neonColor(p.i);ctx.shadowBlur=Math.min(14,rad*.32);ctx.drawImage(texture,x-rad,y-rad,2*rad,2*rad);ctx.restore();
+ ctx.save();ctx.lineWidth=Math.max(.65,rad*.035);ctx.strokeStyle='#e9ffffa0';ctx.beginPath();ctx.arc(x,y,rad*.975,0,Math.PI*2);ctx.stroke();
+ if(im&&$('neonCrestMode').value==='fixed'){ctx.beginPath();ctx.arc(x,y,rad*.62,0,Math.PI*2);ctx.clip();ctx.fillStyle='#04141f';ctx.fillRect(x-rad,y-rad,2*rad,2*rad);paintFittedCrest(ctx,im,x,y,rad*1.22);}ctx.restore();
+}
+// V12.14: visual rolling orientation. No impulses are applied to game physics.
+function playerSphereEnabled(){return $('neonPlayerModel').value==='sphere';}
+function playerSphereAdvance(p,dx,dy,dt,oldVX=0,oldVY=0,impact=true){
+ if(!p||p.i===2||!Number.isFinite(dx)||!Number.isFinite(dy))return;
+ const r=Math.max(1,p.rad),gain=Number($('neonSphereRoll').value)/100;
+ const q=p.orientation||[1,0,0,0];
+ let spin=p.sphereSpin||0;
+ if($('neonSphereResidual').checked){
+   const vx=p.vx||0,vy=p.vy||0,oldSpeed=Math.hypot(oldVX,oldVY),change=Math.hypot(vx-oldVX,vy-oldVY);
+   if(impact&&oldSpeed>35&&change>Math.max(45,oldSpeed*.25))spin=clip(spin+(oldVX*vy-oldVY*vx)/Math.max(1,oldSpeed*r)*.18,-12,12);
+   spin*=Math.exp(-5.5*Math.max(0,dt));if(Math.abs(spin)<.025)spin=0;
+ }else spin=0;
+ p.sphereSpin=spin;
+ const x=-dy/r*gain,y=dx/r*gain,z=spin*dt*gain,mag=Math.hypot(x,y,z);
+ if(mag<1e-8){if(!p.orientation)p.orientation=q;return;}
+ const k=Math.sin(mag/2)/mag,w=Math.cos(mag/2),i=x*k,j=y*k,l=z*k,[A,B,C,D]=q;
+ const Q=[w*A-i*B-j*C-l*D,w*B+i*A+j*D-l*C,w*C-i*D+j*A+l*B,w*D+i*C-j*B+l*A],n=Math.hypot(...Q)||1;
+ p.orientation=Q.map(v=>v/n);
+}
+function playerSphereSample(list,dt){return {dt,items:list.filter(p=>p&&p.i!==2).map(p=>({p,x:p.x,y:p.y,vx:p.vx||0,vy:p.vy||0})),done:false};}
+function playerSphereCommit(sample,impact=true){if(!sample||sample.done)return;sample.done=true;for(const m of sample.items){const p=m.p;playerSphereAdvance(p,p.x-m.x,p.y-m.y,sample.dt,m.vx,m.vy,impact);}}
+// A frame may be captured inside a physics substep (e.g. a goal). Flush once before snapshotting.
+let playerSpherePending=null;
+function playerSphereFlush(){playerSphereCommit(playerSpherePending);}
 // V8.8 — distance-based trail sampled at physics substeps, independent of rendering.
 function neonTrace(p,dt=0){
  if(!p||p.i===2||!Number.isFinite(p.x)||!Number.isFinite(p.y))return;
@@ -1796,12 +1856,13 @@ function neonPaintTrail(ctx,x,y,rad,col,angle,len){
 }
 function syncNeonDiscOptions(){
  neonPaletteVars();for(let i=0;i<2;i++){$('neonThirdWrap'+i).hidden=!$('neonTricolor'+i).checked;$('neonColor'+i+'Third').disabled=!$('neonTricolor'+i).checked||$('settingsPanel').hidden;}
+ $('neonSphereRollOut').textContent=$('neonSphereRoll').value+'%';
  $('neonTrailOut').textContent=Number($('neonTrailLength').value).toFixed(1).replace('.',',')+'×';
  $('neonTrailLength').disabled=!$('neonTrailEnabled').checked||$('settingsPanel').hidden;
  const cv=$('neonDiscPreview'),ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
- for(let i=0;i<2;i++){const x=95+i*145,col=neonColor(i);neonPaintTrail(ctx,x,50,22,col,-.15,19);neonPaintToken(ctx,x,50,22,i,0,imgs[i]);}
+ for(let i=0;i<2;i++){const x=95+i*145,col=neonColor(i);neonPaintTrail(ctx,x,50,22,col,-.15,19);drawPlayerSphere(ctx,{i,rad:22,orientation:[.9238795,.270598,.270598,0]},x,50,22,0,imgs[i]);}
 }
-function neonDisc(p){neonPaintRecordedTrail(g,p);neonPaintToken(g,p.x,p.y,p.rad,p.i,replayDrawTime??performance.now(),imgs[p.i]);}
+function neonDisc(p){neonPaintRecordedTrail(g,p);drawPlayerSphere(g,p,p.x,p.y,p.rad,replayDrawTime??performance.now(),imgs[p.i],null,false,true);}
 function neonGoal(h,imp,overlay=false){
  const L=h.L??goalLine(h),D=72,w=h.w??half,palette=goalNeonPalette(h);
  g.save();g.translate(cx,cy);g.rotate(h.angle-Math.PI/2);
@@ -1925,9 +1986,9 @@ function drawPenaltyStadium(p,overhead=false,time=replayDrawTime??performance.no
  if(!overhead)g.drawImage(bg.front,0,0);
  const actors=[p.striker,p.keeper,p.ball].slice().sort((a,b)=>b.y-a.y);
  for(const b of actors){const x=b.x-cx,y=b.y-cy,z=(b.z||0),rad=b.rad*scale(y),foot=q(x,y,0),pos=q(x,y,overhead?0:(b.i===2?z+b.rad:b.rad*.82));if(rad<=0)continue;
- g.save();g.fillStyle='#00120e88';g.beginPath();g.ellipse(foot[0],foot[1],Math.max(1,rad*.83),Math.max(1,rad*(overhead?.75:.23)),0,0,Math.PI*2);g.fill();g.restore();
+ if(b.i===2||!playerSphereEnabled()||$('neonSphereShadow').checked){g.save();g.fillStyle='#00120e88';g.beginPath();g.ellipse(foot[0],foot[1],Math.max(1,rad*.83),Math.max(1,rad*(overhead?.75:.23)),0,0,Math.PI*2);g.fill();g.restore();}
  if(b.i===2){if(overhead){g.save();g.translate(pos[0],pos[1]);g.scale(scale(y),scale(y));g.translate(-b.x,-b.y);drawFootball(b);g.restore();}else drawBallSprite(pos[0],pos[1],rad,b,[cx,cy+p.geometry.front-120,140],[-1,0,0]);}
- else {if(!overhead){g.save();g.strokeStyle=neonColor(b.i);g.lineWidth=1.5;g.shadowColor=neonColor(b.i);g.shadowBlur=8;g.beginPath();g.ellipse(foot[0],foot[1],rad*.95,Math.max(1,rad*.25),0,0,Math.PI*2);g.stroke();g.restore();}neonPaintToken(g,pos[0],pos[1],rad,b.i,time,imgs[b.i]);}
+ else {if(!overhead){g.save();g.strokeStyle=neonColor(b.i);g.lineWidth=1.5;g.shadowColor=neonColor(b.i);g.shadowBlur=8;g.beginPath();g.ellipse(foot[0],foot[1],rad*.95,Math.max(1,rad*.25),0,0,Math.PI*2);g.stroke();g.restore();}drawPlayerSphere(g,b,pos[0],pos[1],rad,time,imgs[b.i],overhead?[[-1,0,0],[0,-1,0],[0,0,1]]:playerSphereBasis(b,[cx,cy+p.geometry.front-120,140],[-1,0,0]),!overhead);}
  }
  if(p.ball.y>=p.L&&p.ball.y<=p.L+D+p.ball.rad){g.save();g.globalAlpha=.54;net();g.restore();}
  for(const s of [-1,1])stroke(q(s*w,L,0),q(s*w,L,gh),'#f1ffff',Math.max(2,scale(L)*3.5),5);stroke(q(-w,L,gh),q(w,L,gh),'#f1ffff',Math.max(2,scale(L)*3.5),5);if(overhead)stroke(q(-w,L),q(w,L),'#effff5',Math.max(1.5,scale(L)*2.2));
@@ -2077,8 +2138,8 @@ function drawNeonScene(){g.clearRect(0,0,c.width,c.height);g.save();const gs=goa
  g.restore();}
 function neonFireworks(t,who){g.save();const col=neonColor(who);for(let i=0;i<136;i++){let batch=i%4,age=t-batch*.20;if(age<0||age>1.6)continue;let a=i*2.399963,vel=55+(i*37%170),x=cx+Math.cos(batch*1.8)*135+Math.cos(a)*vel*age,y=cy+Math.sin(batch*1.8)*125+Math.sin(a)*vel*age+30*age*age;g.globalAlpha=Math.min(1,age*9)*(1-age/1.65);g.fillStyle=i%3?col:'#e9f9ff';g.shadowColor=g.fillStyle;g.shadowBlur=7;circle(x,y,1.4+i%3*.6);g.fill();}g.restore();}
 
-const traceBaseStep=step;step=function(dt,now){if(neonLayout()){for(const p of balls)if(!p.trailPath)neonTrace(p);}traceBaseStep(dt,now);neonTraceScene(dt);};
-const traceBasePenTick=penTick;penTick=function(now,dt){const p=pen;if(p&&!['replay','result'].includes(p.state)){if(!p.striker.trailPath)neonTracePen(p);traceBasePenTick(now,dt);if(pen===p&&p.state!=='replay')neonTracePen(p,dt);}else traceBasePenTick(now,dt);};
+const traceBaseStep=step;step=function(dt,now){playerSpherePending=playerSphereSample(balls,dt);try{if(neonLayout()){for(const p of balls)if(!p.trailPath)neonTrace(p);}traceBaseStep(dt,now);playerSphereFlush();neonTraceScene(dt);}finally{playerSpherePending=null;}};
+const traceBasePenTick=penTick;penTick=function(now,dt){const p=pen;if(p&&!['replay','result'].includes(p.state)){playerSpherePending=playerSphereSample([p.striker,p.keeper],dt);try{if(!p.striker.trailPath)neonTracePen(p);traceBasePenTick(now,dt);playerSphereFlush();if(pen===p&&p.state!=='replay')neonTracePen(p,dt);}finally{playerSpherePending=null;}}else traceBasePenTick(now,dt);};
 $('skipReplay').addEventListener('click',skipCurrentReplay);
 
 function initN2(){const drawer=$('n2Drawer'),body=$('n2DrawerBody');const close=()=>drawer.hidden=true;$('n2Close').onclick=close;$('n2Settings').onclick=()=>{close();$('neonSettingsBtn').click();};$('n2Play').onclick=()=>{close();$('start').click();};function show(title){body.replaceChildren();$('n2DrawerTitle').textContent=title;drawer.hidden=false;}function action(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{close();fn();};body.append(b);}
