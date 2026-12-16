@@ -22,6 +22,12 @@ function grassStart(now){grassMatch=Object.freeze(grassResolve(grassPrefs(),true
 function grassReset(){grassMatch=null;grassAnnounceUntil=0;grassStatus();}
 function grassBounds(verts){const xs=verts.map(p=>p[0]),ys=verts.map(p=>p[1]);return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];}
 function grassRect(sx,sy){return [-sx,-sy,sx,sy];}
+
+// V12.16.1 — fixed, non-turf surface around and under each goal.
+function goalApronBounds(w,L,flex=1){const margin=24*Math.max(0,flex-1);return {u:w+18,front:L,back:L+72+margin+10};}
+function goalApronQuad(h,w,L,flex=1){const a=goalApronBounds(w,L,flex);return [[-a.u,a.front],[a.u,a.front],[a.u,a.back],[-a.u,a.back]].map(([u,v])=>{const p=world(u,v,h);return [p.x,p.y,0];});}
+function paintGoalApron(h,neon){const a=goalApronBounds(h.w??half,h.L??goalLine(h),opt.netFlex??1);g.save();g.translate(cx,cy);g.rotate(h.angle-Math.PI/2);g.fillStyle=neon?'#081a24':'#102920';g.fillRect(-a.u,a.front,a.u*2,a.back-a.front);g.restore();}
+
 function grassMix(a,b,t){const A=parseInt(a.slice(1),16),B=parseInt(b.slice(1),16);return '#'+[16,8,0].map(k=>Math.round(Math.max(0,Math.min(255,((A>>k)&255)*(1-t)+((B>>k)&255)*t))).toString(16).padStart(2,'0')).join('');}
 function grassColors(t){const [,a,b]=GRASS_PALETTES[t.palette],f={soft:.5,medium:1,strong:1.65}[t.contrast];let dark=grassMix(a,b,.5-.5*f),light=grassMix(a,b,.5+.5*f);if(t.texture==='neon'){dark=grassMix(dark,'#002027',.15);light=grassMix(light,'#bcff78',.10);}else if(t.texture==='tv'){dark=grassMix(dark,'#1a3026',.12);light=grassMix(light,'#b6d7a2',.10);}return [dark,light];}
 function grassCachePut(cache,key,value){if(cache.size>=16)cache.delete(cache.keys().next().value);cache.set(key,value);return value;}
@@ -334,10 +340,10 @@ function loadBallTexture(im){
  $('ballStatus').textContent=panorama?'Imagem aplicada como textura panorâmica 360°.':'Imagem aplicada aos dois hemisférios da bola.';
 }
 function drawRectField(){g.save();g.translate(cx,cy);g.rotate(arenaRotation());paintGrass(grassRect(RX,RY));g.strokeStyle='#ffffff55';g.lineWidth=2;g.beginPath();g.moveTo(0,-RY);g.lineTo(0,RY);g.stroke();circle(0,0,54);g.stroke();circle(0,0,3);g.fillStyle='#ffffff88';g.fill();for(const sign of [-1,1]){let x=sign*RX;g.strokeRect(Math.min(x,x-sign*84),-110,84,220);g.strokeRect(Math.min(x,x-sign*32),-Math.min(100,half+13),32,Math.min(100,half+13)*2);circle(x-sign*61,0,3);g.fill();g.beginPath();g.arc(x-sign*61,0,45,sign===1?Math.PI*.67:-Math.PI*.33,sign===1?Math.PI*1.33:Math.PI*.33);g.stroke()}g.strokeStyle='#89f3ae';g.lineWidth=5;g.beginPath();function seg(x,y,X,Y){g.moveTo(x,y);g.lineTo(X,Y)}seg(-RX,-RY,RX,-RY);if(twoGoals()){seg(-RX,RY,RX,RY);for(const x of [-RX,RX]){seg(x,-RY,x,-half);seg(x,half,x,RY)}}else{seg(-RX,-RY,-RX,RY);seg(RX,-RY,RX,RY);seg(-RX,RY,-half,RY);seg(half,RY,RX,RY)}g.stroke();g.globalAlpha=.20;if(logo)imageInside(logo,0,0,155);else{g.fillStyle='#fff';g.textAlign='center';g.font='bold 28px system-ui';g.fillText('ARENA',0,-4);g.font='14px system-ui';g.fillText('FUTEBOL',0,19)}g.restore()}
-function draw(){if(neonScene())return drawNeonScene();g.clearRect(0,0,c.width,c.height);if(customArena()){drawCustomField()}else if(rectangular()){drawRectField()}else{circle(cx,cy,R);g.fillStyle='#123d2b';g.fill();g.save();g.clip();g.translate(cx,cy);g.rotate(arenaRotation());paintGrass(grassRect(R,R));g.strokeStyle='#ffffff17';g.lineWidth=2;circle(0,0,90);g.stroke();g.beginPath();if(twoGoals()){g.moveTo(0,-R);g.lineTo(0,R);}else{g.moveTo(-R,0);g.lineTo(R,0);}g.stroke();g.beginPath();circle(0,0,3);g.fillStyle='#ffffff88';g.fill();g.globalAlpha=.20;if(logo)imageInside(logo,0,0,155);else{g.fillStyle='#fff';g.textAlign='center';g.font='bold 28px system-ui';g.fillText('ARENA',0,-4);g.font='14px system-ui';g.fillText('FUTEBOL',0,19)}g.restore();let a=Math.asin(half/R),L=postY-cy;g.save();g.translate(cx,cy);g.rotate(arenaRotation());g.translate(-cx,-cy);g.strokeStyle='#89f3ae';g.lineWidth=5;g.beginPath();if(twoGoals()){g.arc(cx,cy,R,a,Math.PI-a);g.moveTo(cx+R*Math.cos(Math.PI+a),cy+R*Math.sin(Math.PI+a));g.arc(cx,cy,R,Math.PI+a,2*Math.PI-a)}else g.arc(cx,cy,R,Math.PI/2+a,Math.PI/2-a+Math.PI*2);g.stroke();g.restore();}
+function draw(){if(neonScene())return drawNeonScene();g.clearRect(0,0,c.width,c.height);if(!['pen','penEnd'].includes(stage))for(const h of goals())paintGoalApron(h,false);if(customArena()){drawCustomField()}else if(rectangular()){drawRectField()}else{circle(cx,cy,R);g.fillStyle='#123d2b';g.fill();g.save();g.clip();g.translate(cx,cy);g.rotate(arenaRotation());paintGrass(grassRect(R,R));g.strokeStyle='#ffffff17';g.lineWidth=2;circle(0,0,90);g.stroke();g.beginPath();if(twoGoals()){g.moveTo(0,-R);g.lineTo(0,R);}else{g.moveTo(-R,0);g.lineTo(R,0);}g.stroke();g.beginPath();circle(0,0,3);g.fillStyle='#ffffff88';g.fill();g.globalAlpha=.20;if(logo)imageInside(logo,0,0,155);else{g.fillStyle='#fff';g.textAlign='center';g.font='bold 28px system-ui';g.fillText('ARENA',0,-4);g.font='14px system-ui';g.fillText('FUTEBOL',0,19)}g.restore();let a=Math.asin(half/R),L=postY-cy;g.save();g.translate(cx,cy);g.rotate(arenaRotation());g.translate(-cx,-cy);g.strokeStyle='#89f3ae';g.lineWidth=5;g.beginPath();if(twoGoals()){g.arc(cx,cy,R,a,Math.PI-a);g.moveTo(cx+R*Math.cos(Math.PI+a),cy+R*Math.sin(Math.PI+a));g.arc(cx,cy,R,Math.PI+a,2*Math.PI-a)}else g.arc(cx,cy,R,Math.PI/2+a,Math.PI/2-a+Math.PI*2);g.stroke();g.restore();}
 refereeMarkings();const goalList=goals(),isPen=['pen','penEnd'].includes(stage);
 if(!isPen){for(const h of goalList){let imp=goalWaves.slice().reverse().find(k=>k.index===goalList.indexOf(h));
- if(!rectangular()&&!customArena()){g.save();g.translate(cx,cy);g.rotate(h.angle-Math.PI/2);g.globalCompositeOperation='destination-out';g.fillRect(-half+.1,goalLine(h)+.1,2*half-.2,110);g.restore();}
+ if(!rectangular()&&!customArena()){g.save();g.translate(cx,cy);g.rotate(h.angle-Math.PI/2);g.fillStyle='#102920';g.fillRect(-half+.1,goalLine(h)+.1,2*half-.2,72);g.restore();}
  paintGoal(h,imp);drawArenaGoalLine(h,half,goalLine(h),false);
  if(h.owner!==null){let p=world(0,goalLine(h)+104,h);g.save();if(imgs[h.owner])imageInside(imgs[h.owner],p.x,p.y,30);else{g.fillStyle='#ffffffcc';g.font='bold 14px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(h.owner?'B':'A',p.x,p.y)}g.restore();}}
 }else drawPenaltyNet(pen);
@@ -1511,10 +1517,13 @@ function drawReplayCamera(fs,progress,mode,isPenalty=false){
    const sky=g.createLinearGradient(0,top,0,top+H);sky.addColorStop(0,'#020a17');sky.addColorStop(.55,'#0d263b');sky.addColorStop(1,'#061923');g.fillStyle=sky;g.fillRect(0,top,W,H);
    if(s.pen&&s.penSnapshot){drawPenaltyReplayStands(s,cam,screen,poly,focal,near,W,top,H,{hideRear:mode==='crane'});}else drawNeonReplayCrowd(s,verts,rot,cam,screen,poly,focal,near,W,top,H,cranePose?goal:null);
  }
+ for(const h of s.goals)poly(goalApronQuad(h,h.w,h.L,opt.netFlex??1),neon?'#081a24':'#102920');
  g.save();if(poly(verts.map(p=>rot(...p)),grassColors(grassCurrent())[0])){g.clip();projectGrass(grassBounds(verts),rot,poly);if(!neon||(!neon2Layout()&&!s.pen&&football)){
  const mark=(a,b)=>line(rot(...a),rot(...b),neon?arenaLineColor(.75):'#e0f5e0a8',1.5);
  if(!s.pen){if(s.goals.length===1&&!rect)mark([-R,0],[R,0]);else mark([0,-360],[0,360]);for(let i=0;i<64;i++){let a=i*Math.PI/32,b=(i+1)*Math.PI/32,rr=rect?54:65;mark([rr*Math.cos(a),rr*Math.sin(a)],[rr*Math.cos(b),rr*Math.sin(b)]);}if(rect){for(const sign of [-1,1]){for(const [dep,hh] of [[84,110],[32,Math.min(100,half+13)]]){const x=sign*RX,X=x-sign*dep;mark([x,-hh],[X,-hh]);mark([X,-hh],[X,hh]);mark([X,hh],[x,hh]);}}}}
  }else if(neon2Layout()||s.pen)n2ReplayPitch(s,rect,verts,rot,poly,line); }g.restore();
+ // Keep the net floor opaque even where a circular pitch extends behind the goal chord.
+ for(const h of s.goals){const pt=(u,v)=>{const p=world(u,v,h);return [p.x,p.y,0];};poly([pt(-h.w,h.L),pt(h.w,h.L),pt(h.w,h.L+72),pt(-h.w,h.L+72)],neon?'#040d1d':'#102920');}
  // V10.9 — a uniform perimeter material, including the goal-mouth marking.
  const homePalette=neon?neonPalette(0):null;
  const n2pal=neon2Layout()?n2Palette():null,n2phase=neon2Layout()?n2Phase():0;function perimeterSegment(p,q,sorted=true){if(n2pal){const col=n2RailColor((p[0]+q[0])/2,(p[1]+q[1])/2,0,n2phase,n2pal);line(p,q,col+'30',12,sorted);line(p,q,col,6,sorted);line(p,q,neonBlend(col,'#ffffff',.35),2,sorted);}else{line(p,q,neon?arenaLineColor():'#a4f0b5',neon?5:2.3,sorted);if(neon)line(p,q,arenaLineColor(.32),1.5,sorted);}}
@@ -2272,6 +2281,7 @@ function penaltyStadiumBackdrop(p,overhead,pr,cheer=null){
  // Fine turf grain, generated once, not every frame.
  let seed=12345;for(let i=0;i<(grassCurrent().texture==='smooth'?0:grassCurrent().texture==='real'?16000:7000);i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const x=seed%W;seed=(Math.imul(seed,1664525)+1013904223)>>>0;const y=top+seed%Math.ceil(H);ctx.fillStyle=i%2?'#c8ffd008':'#00000012';ctx.fillRect(x,y,1.3,1.3);}
  ctx.restore();
+ const apron=goalApronBounds(p.w/2,geo.L,opt.netFlex??1);poly([P(-apron.u,apron.front),P(apron.u,apron.front),P(apron.u,apron.back),P(-apron.u,apron.back)],'#081a24');
  for(let i=0;i<4;i++){const a=field[i],b=field[(i+1)%4],col=i===1?cols[0]:i===3?cols[1]:'#d5ffff';line(a,b,col+'55',7,10);line(a,b,col,3,9);line(a,b,'#e6ffffbb',.9);}
  const art=penaltyMarkings(p);for(const [a,b] of art.lines)line(P(...a),P(...b),'#f2fff3',Math.max(1.1,scale((a[1]+b[1])/2)*1.9));for(const [x,y,r] of art.dots){const q=P(x,y);ctx.fillStyle='#f8fff8';ctx.beginPath();ctx.ellipse(q[0],q[1],Math.max(1.7,scale(y)*r),Math.max(1,scale(y)*r*(overhead?1:.55)),0,0,Math.PI*2);ctx.fill();}
  // LED boards run the full length of both sides, outside the collision limits.
@@ -2431,6 +2441,7 @@ function drawDesktopPerimeterCrowd2D(verts,gs){
 }
 function drawNeonScene(){g.clearRect(0,0,c.width,c.height);g.save();const gs=goals(),n2=neon2Layout(),verts=n2Vertices(rectangular(),customArena());const scale=n2Fit(gs,arenaStandRing(verts,desktopArenaLayout()?desktopStandDepth()+6:142),arenaRotation(),$('rotateArena').checked||$('rotateExtra').checked&&$('extra').checked);g.translate(cx,cy);g.scale(scale,scale);g.translate(-cx,-cy);
  if(desktopArenaLayout())drawDesktopPerimeterCrowd2D(verts,gs);else drawArenaPerimeterCrowd2D(verts,gs);
+ for(const h of gs)paintGoalApron(h,true);
  const path=()=>{g.beginPath();if(rectangular()||customArena()){const pts=rectangular()?[[-RX,-RY],[RX,-RY],[RX,RY],[-RX,RY]]:arenaPoly();const co=Math.cos(arenaRotation()),si=Math.sin(arenaRotation());pts.forEach(([x,y],i)=>{let X=cx+x*co-y*si,Y=cy+x*si+y*co;i?g.lineTo(X,Y):g.moveTo(X,Y);});g.closePath();}else g.arc(cx,cy,R,0,Math.PI*2);};
  if(n2){n2Wall(path);n2Pitch(path,rectangular(),customArena(),arenaRotation(),gs.length===1);}else{path();g.fillStyle='#062430';g.fill();}
  if(!n2){g.save();path();g.clip();g.translate(cx,cy);g.rotate(arenaRotation());paintGrass(grassBounds(verts));if(football){
@@ -2447,7 +2458,7 @@ function drawNeonScene(){g.clearRect(0,0,c.width,c.height);g.save();const gs=goa
 
  if(logo){g.save();path();g.clip();g.globalAlpha=n2?.08:.15;imageInside(logo,cx,cy,150);g.restore();}
  refereeMarkings();if(!n2)paintNeonWall(path);
- for(const h of gs){g.save();g.translate(cx,cy);g.rotate(h.angle-Math.PI/2);g.globalCompositeOperation='destination-out';g.fillRect(-half+.6,goalLine(h)-1,2*half-1.2,28);g.restore();neonGoal(h,goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h)));}
+ for(const h of gs){g.save();g.translate(cx,cy);g.rotate(h.angle-Math.PI/2);g.fillStyle='#081a24';g.fillRect(-half+.6,goalLine(h),2*half-1.2,28);g.restore();neonGoal(h,goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h)));}
  if(customArena()&&$('arenaShape').value==='obstacles'){for(const [x,y] of obstacles){const a=arenaRotation();circle(cx+x*Math.cos(a)-y*Math.sin(a),cy+x*Math.sin(a)+y*Math.cos(a),12);g.fillStyle='#58708a';g.fill();g.strokeStyle='#d1c7ff';g.lineWidth=2;g.stroke();}}drawClassicObstacles();
  drawSprintIndicators();for(const p of balls){if(p.i===2)drawFootball(p);else neonDisc(p);}if(goalAnim){if(goalAnim.obj.i===2)drawFootball(goalAnim.obj);else neonDisc(goalAnim.obj);} 
  if(goalAnim)for(const h of gs){const p=local(goalAnim.obj,h);if(p.v>=goalLine(h)&&Math.abs(p.u)<half){g.save();clipGoalObject(goalAnim.obj);neonGoal(h,goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h)),true);g.restore();}}
