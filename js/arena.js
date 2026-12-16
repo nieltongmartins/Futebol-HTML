@@ -443,8 +443,9 @@ function refereeContact(a,b,nx,ny,impact,now){
  if(vd>victim.rad+ball.rad+48||od<vd+gap||drive<impact*.58)return false;
  const strict=Number($('foulStrictness').value)||1,threshold=([620,510,400][strict-1]||620)*(penalty?.88:1);
  const fromBehind=(offender.x-victim.x)*victim.vx+(offender.y-victim.y)*victim.vy<0;
- if(impact*(offender.sprinting?1.18:1)*(fromBehind?1.10:1)<threshold)return false;
+ const severity=impact*(offender.sprinting?1.18:1)*(fromBehind?1.10:1);
  if(lastTouch?.team===offender.i&&stats?.last?.uid===offender.uid&&stats.clock-stats.last.at<.18)return false;
+ if(severity<threshold){if(severity>=threshold*.90)ArenaAudio.nearFoul(now);return false;}
  playerSphereFlush();
  beginSetPiece(now,offender,victim,point,goal,penalty);return true;
 }
@@ -455,7 +456,7 @@ function beginSetPiece(now,offender,victim,point,goal,penalty){
  setPiece=A;frames=[];lastFrame=0;
  if(stats){stats.fouls[offender.i]++;stats.foulsWon[victim.i]++;if(penalty)stats.penalties[victim.i]++;updateStats();}
  $('notice').textContent=(penalty?'PÊNALTI! ':'FALTA! ')+names[A.team];
- ArenaAudio.boundary('foul');
+ ArenaAudio.boundary('foulMarked');
 }
 function refereePlace(A){
  const h=A.goal,area=refereeArea(h),b=A.ball;
@@ -525,7 +526,7 @@ function tickSetPiece(now){
  if(A.phase==='position'){
    const k=clip((now-A.at)/950,0,1),f=k*k*(3-2*k);
    for(const m of A.positions){const p=m.p,ox=p.x,oy=p.y;p.x=m.x+(m.toX-m.x)*f;p.y=m.y+(m.toY-m.y)*f;p.vx=p.vy=p.vz=p.z=0;if(p.i!==2)playerSphereAdvance(p,p.x-ox,p.y-oy,.016,0,0,false);}
-   if(k<1)return;A.phase='ready';A.at=now;A.whistleDone=false;ArenaAudio.boundary('foul',()=>{if(setPiece===A)A.whistleDone=true;},()=>{if(setPiece===A)A.whistleDone=true;});
+   if(k<1)return;A.phase='ready';A.at=now;A.whistleDone=false;ArenaAudio.boundary('foulResume',()=>{if(setPiece===A)A.whistleDone=true;},()=>{if(setPiece===A)A.whistleDone=true;});
  }
  if(A.phase==='ready'){if(now-A.at<650||(!A.whistleDone&&now-A.at<3500))return;A.phase='run';A.at=now;frames=[];lastFrame=0;}
  if(A.phase==='run'){
@@ -546,7 +547,7 @@ function drawSetPieceOverlay(now){
    g.clearRect(0,top,c.width,viewH);g.drawImage(copyCanvas,clip(x0-w/2,0,c.width-w),clip(y0-hh/2,top,top+viewH-hh),w,hh,0,top,c.width,viewH);
  }
  g.save();const y=top+Math.max(20,viewH*.045),w=Math.min(c.width*.68,470),x=cx-w/2;
- g.fillStyle='#08141aee';g.fillRect(x,y,w,66);g.fillStyle='#ffcf58';g.fillRect(x,y,5,66);g.textAlign='center';g.textBaseline='middle';g.font='900 24px system-ui';g.fillText(A.penalty?'PÊNALTI':'FALTA',cx,y+21);g.fillStyle='#f3ffff';g.font='600 15px system-ui';g.fillText(names[A.team]+' · '+({coast:'Infração marcada',position:'Organizando jogadores',ready:'Aguardando o apito',run:'Camisa '+A.shooter?.number+' · Cobrança'}[A.phase]||''),cx,y+47,w-16);g.restore();
+ g.fillStyle='#08141aee';g.fillRect(x,y,w,66);g.fillStyle='#ffcf58';g.fillRect(x,y,5,66);g.textAlign='center';g.textBaseline='middle';g.font='900 24px system-ui';g.fillText(A.penalty?'PÊNALTI':'FALTA',cx,y+21);g.fillStyle='#f3ffff';g.font='600 15px system-ui';g.fillText(names[A.team]+' · '+({coast:'Infração marcada',position:'Organizando jogadores',ready:'Preparando cobrança',run:'Camisa '+A.shooter?.number+' · Cobrança'}[A.phase]||''),cx,y+47,w-16);g.restore();
 }
 
 const FINAL_COAST_MS=2000,PEN_WAIT_MS=800,PEN_FIRST_READY_MS=1200;let finalCoast=null,penStartAt=0,sideChange=null,periodBanner=null;
@@ -2554,10 +2555,12 @@ const ARENA_AUDIO_ASSETS={
   "strongBomb": "audios/narracao/forte-bomba.mp3",
   "penSave": "audios/narracao/oe-goleiro.mp3",
   "penOut": "audios/narracao/uh-quase.mp3",
-  "penPost": "audios/narracao/perigo.mp3"
+  "penPost": "audios/narracao/perigo.mp3",
+  "foul": "audios/narracao/falta.mp3",
+  "nearFoul": "audios/narracao/uma-falta-eh.mp3"
 };
 // V12.12: optional narration extensions; missing sounds do not block a match.
-const EXTRA_AUDIO_KEYS=['save','intercept','longPass','extraIntro','penIntro','pretty','strongBomb','penSave','penOut','penPost','yes','goalEmotion'];
+const EXTRA_AUDIO_KEYS=['save','intercept','longPass','extraIntro','penIntro','pretty','strongBomb','penSave','penOut','penPost','yes','goalEmotion','foul','nearFoul'];
 // Only narration state, never physics: a predicted pass target belongs to one ball.
 function narrationReceiver(b,team,exclude){
  const v=Math.hypot(b.vx,b.vy);if(v<80||v>=1000)return null;
@@ -2592,7 +2595,7 @@ function narrationAfterContact(p,b,oldVz){
 // V12.4 — all match audio through one Web Audio graph. No speech synthesis or duplicate crowd.
 const ArenaAudio=(()=>{
  const keys=['voice','crowd','bounce','whistle','fx'], ids={voice:'audioVoice',crowd:'audioCrowd',bounce:'audioBounce',whistle:'audioWhistle',fx:'audioFx'}, recIds={voice:'asAudioVoice',crowd:'asAudioCrowd',bounce:'asAudioBounce',whistle:'asAudioWhistle',fx:'asAudioFx'};
- let ctx=null,channels={},master=null,ready=null,buffers={},session=0,live=false,bed=null,voice=null,whistle=null,boundaryWork=Promise.resolve(),locked=false,queue=[],lastVoice={},impactAt=-Infinity,fxAt={},impactNodes=new Set(),nodes=new Set(),chain={team:null,uid:null,count:0},danger=null,boostUntil=0,lastUpdate=0,recording=null,waiting=false,voiceEpoch=0,activePriority=0,log=[],lastBomb=-Infinity,lastPlay=-Infinity,prettyNext=false,emotionCounts=[0,0,0,0];
+ let ctx=null,channels={},master=null,ready=null,buffers={},session=0,live=false,bed=null,voice=null,whistle=null,boundaryWork=Promise.resolve(),locked=false,queue=[],lastVoice={},impactAt=-Infinity,fxAt={},impactNodes=new Set(),nodes=new Set(),chain={team:null,uid:null,count:0},danger=null,boostUntil=0,lastUpdate=0,recording=null,waiting=false,voiceEpoch=0,activePriority=0,log=[],lastBomb=-Infinity,lastPlay=-Infinity,prettyNext=false,emotionCounts=[0,0,0,0],nearFoulAt=-Infinity,nearFoulCount=0;
  const value=id=>Number($(id).value)/100, enabled=k=>k==='voice'?!!opt.voice:!!opt.sound;
  const status=t=>{$('audioStatus').textContent=t;};
  function init(){if(!opt.sound&&!opt.voice)return Promise.resolve();if(!ctx){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('Web Audio indisponível');ctx=audio??new AC();audio=ctx;master=ctx.createGain();master.connect(ctx.destination);for(const k of keys){const n=ctx.createGain();n.connect(master);channels[k]=n;}ready=Promise.all(Object.entries(ARENA_AUDIO_ASSETS).map(async ([k,path])=>{try{const response=await fetch(path,{cache:'default'});if(!response.ok)throw Error('HTTP '+response.status);buffers[k]=await ctx.decodeAudioData(await response.arrayBuffer());}catch(e){if(!EXTRA_AUDIO_KEYS.includes(k))console.warn('Arena Audio: '+path,e);}})).then(()=>{if(buffers.crowd)buffers.crowd=seamless(buffers.crowd);const base=Object.keys(buffers).filter(k=>!EXTRA_AUDIO_KEYS.includes(k)).length,extra=EXTRA_AUDIO_KEYS.filter(k=>buffers[k]).length,missing=EXTRA_AUDIO_KEYS.filter(k=>!buffers[k]).map(k=>ARENA_AUDIO_ASSETS[k].split('/').pop());status(base+' de 15 sons base + '+extra+' de '+EXTRA_AUDIO_KEYS.length+' narrações adicionais. '+(missing.length?'Opcionais ausentes: '+missing.join(', ')+'. ':'')+(base<15?' Verifique a pasta audios e abra por HTTP/HTTPS.':''));});}catch(e){status(e.message);return Promise.resolve();}}ctx.resume().catch(()=>{});mix(true);return ready;}
@@ -2607,11 +2610,13 @@ const ArenaAudio=(()=>{
  async function phrase(list,token=session,epoch=voiceEpoch){for(const k of list){if(token!==session||epoch!==voiceEpoch||!opt.voice)break;const v=play(k,'voice');if(!v)continue;voice=v;mix();await v.done;if(voice===v)voice=null;mix();}}
  function drain(){if(locked||voice||!live||!queue.length)return;const q=queue.shift(),token=session,epoch=voiceEpoch;locked=true;activePriority=q.priority;phrase(q.list,token,epoch).finally(()=>{if(token!==session||epoch!==voiceEpoch)return;locked=false;activePriority=0;drain();});}
  function narrate(list,priority=1,cooldown=3500){if(!live||!opt.voice)return;const k=list[0],now=performance.now();if(now-(lastVoice[k]??-Infinity)<cooldown)return;if(priority<3&&(locked||voice||queue.length)){if(waiting||priority<=activePriority)return;queue=[];stopVoice();locked=false;}lastVoice[k]=now;if(priority>=3){queue=[];if(!waiting){stopVoice();locked=false;}}queue.push({list,priority});drain();return true;}
- function boundary(kind,onWhistle=()=>{},onDone=()=>{},intro=null){const token=session;waiting=true;queue=[];stopVoice();locked=true;activePriority=5;danger=null;chain={team:null,uid:null,count:0};const task=async()=>{await Promise.race([init(),new Promise(r=>setTimeout(r,2200))]);if(token!==session)return;if(intro)await phrase([intro],token);if(token!==session)return;const w=play('whistle','whistle');whistle=w;if(w)await w.done;if(token!==session)return;if(whistle===w)whistle=null;onWhistle();if(kind==='start')await phrase(['start'],token);else if(kind==='half')await phrase(['half'],token);else if(kind==='end')await phrase(['end'],token);if(token!==session)return;if(kind==='end'){live=false;mix();stopBed(.9);}waiting=false;locked=false;activePriority=0;onDone();drain();};boundaryWork=task().catch(e=>{if(token!==session)return;status('Áudio: '+e.message);waiting=false;locked=false;activePriority=0;onDone();});return boundaryWork;}
+ function boundary(kind,onWhistle=()=>{},onDone=()=>{},intro=null){const token=session;waiting=true;queue=[];stopVoice();locked=true;activePriority=5;danger=null;chain={team:null,uid:null,count:0};const task=async()=>{await Promise.race([init(),new Promise(r=>setTimeout(r,2200))]);if(token!==session)return;if(intro)await phrase([intro],token);if(token!==session)return;if(kind==='foulMarked'){if(opt.voice&&buffers.foul)await phrase(['foul'],token);}
+ else if(kind!=='foulResume'){const w=play('whistle','whistle');whistle=w;if(w)await w.done;if(token!==session)return;if(whistle===w)whistle=null;}
+ if(token!==session)return;onWhistle();if(kind==='start')await phrase(['start'],token);else if(kind==='half')await phrase(['half'],token);else if(kind==='end')await phrase(['end'],token);if(token!==session)return;if(kind==='end'){live=false;mix();stopBed(.9);}waiting=false;locked=false;activePriority=0;onDone();drain();};boundaryWork=task().catch(e=>{if(token!==session)return;status('Áudio: '+e.message);waiting=false;locked=false;activePriority=0;onDone();});return boundaryWork;}
  function afterBoundary(fn){const token=session;boundaryWork.then(()=>{if(token===session)fn(performance.now());});}
  function startBed(token){if(token!==session||!live||!enabled('crowd')||bed||!buffers.crowd||!ctx||ctx.state!=='running')return;const s=ctx.createBufferSource(),gain=ctx.createGain();s.buffer=buffers.crowd;s.loop=true;gain.gain.setValueAtTime(0,ctx.currentTime);gain.gain.linearRampToValueAtTime(1,ctx.currentTime+.6);s.connect(gain);gain.connect(channels.crowd);s.start();bed={s,gain};mark('start','crowd');}
  function stopBed(fade=0){if(!bed)return;const b=bed;bed=null;const t=ctx.currentTime;try{b.gain.gain.cancelScheduledValues(t);b.gain.gain.setTargetAtTime(0,t,Math.max(.015,fade/4));b.s.onended=()=>{b.s.disconnect();b.gain.disconnect();mark('end','crowd');};b.s.stop(t+Math.max(.01,fade));}catch(e){try{b.s.disconnect();b.gain.disconnect();}catch(e){}}}
- function reset(){session++;live=false;waiting=false;locked=false;activePriority=0;queue=[];danger=null;chain={team:null,uid:null,count:0};lastVoice={};lastBomb=lastPlay=-Infinity;prettyNext=false;emotionCounts=[0,0,0,0];impactAt=-Infinity;fxAt={};boostUntil=0;boundaryWork=Promise.resolve();stopVoice();if(whistle){whistle.stop();whistle=null;}for(const n of [...nodes])n.stop();stopBed();mix();}
+ function reset(){session++;live=false;waiting=false;locked=false;activePriority=0;queue=[];danger=null;chain={team:null,uid:null,count:0};lastVoice={};nearFoulAt=-Infinity;nearFoulCount=0;lastBomb=lastPlay=-Infinity;prettyNext=false;emotionCounts=[0,0,0,0];impactAt=-Infinity;fxAt={};boostUntil=0;boundaryWork=Promise.resolve();stopVoice();if(whistle){whistle.stop();whistle=null;}for(const n of [...nodes])n.stop();stopBed();mix();}
  function start(){live=true;const token=session;init().then(()=>{startBed(token);mix();});}
  function effect(k,power=350){if(!live||finalCoast)return;const now=performance.now();if(k==='wall'||k==='post')chain={team:null,uid:null,count:0};if(k==='post'){danger={at:now+1450};boostUntil=now+2400;}if(opt.sound&&['kick','wall','bounce','post'].includes(k)&&power>=20&&now-impactAt>=95&&impactNodes.size<3){impactAt=now;const v=$('audioImpactDynamic').checked?clip(Math.sqrt(power/550),.16,1.2):.75;const item=play('bounce','bounce',v,.415,.12);if(item)impactNodes.add(item);}if(!ctx||ctx.state!=='running'||!opt.sound||!['goal','post','net'].includes(k)||now-(fxAt[k]??-Infinity)<110)return;fxAt[k]=now;const t=ctx.currentTime,dur=k==='goal'?.48:k==='post'?.14:.13,n=ctx.createOscillator(),gain=ctx.createGain();n.type=k==='post'?'triangle':'sine';n.frequency.setValueAtTime(k==='post'?780:k==='goal'?180:110,t);n.frequency.exponentialRampToValueAtTime(k==='post'?420:k==='goal'?360:45,t+dur);gain.gain.setValueAtTime(.09*clip(power/350,.25,1.4),t);gain.gain.exponentialRampToValueAtTime(.0001,t+dur);n.connect(gain);gain.connect(channels.fx);n.onended=()=>{n.disconnect();gain.disconnect();};n.start(t);n.stop(t+dur);}
  function save(){if(buffers.save&&live){danger=null;boostUntil=performance.now()+2000;narrate(['save'],2,4500);}}
@@ -2651,10 +2656,11 @@ const ArenaAudio=(()=>{
  function tick(now){if(now-lastUpdate<100)return;lastUpdate=now;if(live&&ctx&&ctx.state==='running'&&!bed&&enabled('crowd'))startBed(session);if(danger&&now>=danger.at){if(stage==='pen'&&pen?.state==='flight')danger.at=now+180;else{danger=null;if(!goalAnim&&!(pen&&['net','replay'].includes(pen.state)))narrate(['danger'],2,4000);}}mix();}
  function record(){if(!ctx)return null;const dest=ctx.createMediaStreamDestination(),gains={},allow={};for(const k of keys){allow[k]=$(recIds[k]).checked;const n=ctx.createGain();n.gain.value=allow[k]?value('volume'):0;channels[k].connect(n);n.connect(dest);gains[k]=n;}recording={dest,gains,allow,start:performance.now(),events:[]};return dest;}
  function detach(dest){if(recording?.dest!==dest)return;for(const k of keys){try{channels[k].disconnect(recording.gains[k]);recording.gains[k].disconnect();}catch(e){}}const events=recording.events;recording=null;return events;}
+ function nearFoul(now){if(!live||!opt.voice||!buffers.nearFoul||waiting||locked||voice||queue.length||nearFoulCount>=2||now-nearFoulAt<18000)return false;if(narrate(['nearFoul'],1,18000)){nearFoulAt=now;nearFoulCount++;return true;}return false;}
  function penSave(){danger=null;if(buffers.penSave&&live)narrate(['penSave'],2,3500);else save();}
  function penOut(){danger=null;if(buffers.penOut&&live)narrate(['penOut'],2,3500);}
  function penPost(){danger=null;if(buffers.penPost&&live)narrate(['penPost'],2,3500);}
- return {init,reset,start,effect,strongShot,strongShotKey,intercept,longPass,goal,touch,header,save,penSave,penOut,penPost,boundary,afterBoundary,afterGoalNarration,replayIntro,tick,mix,record,detach,get waiting(){return waiting},get whistleDuration(){return buffers.whistle?.duration??1.34},get log(){return log.slice()},get count(){return Object.keys(buffers).length},get bed(){return !!bed},get context(){return ctx}};
+ return {init,reset,start,effect,strongShot,strongShotKey,intercept,longPass,goal,touch,header,save,penSave,penOut,penPost,nearFoul,boundary,afterBoundary,afterGoalNarration,replayIntro,tick,mix,record,detach,get waiting(){return waiting},get whistleDuration(){return buffers.whistle?.duration??1.34},get log(){return log.slice()},get count(){return Object.keys(buffers).length},get bed(){return !!bed},get context(){return ctx}};
 })();
 
 const audioResetBase=reset;reset=function(){restartWhistle=null;ArenaAudio.reset();return audioResetBase();};$('reset').onclick=reset;
