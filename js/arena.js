@@ -31,29 +31,41 @@ function paintGoalApron(h,neon){const a=goalApronBounds(h.w??half,h.L??goalLine(
 function grassMix(a,b,t){const A=parseInt(a.slice(1),16),B=parseInt(b.slice(1),16);return '#'+[16,8,0].map(k=>Math.round(Math.max(0,Math.min(255,((A>>k)&255)*(1-t)+((B>>k)&255)*t))).toString(16).padStart(2,'0')).join('');}
 function grassColors(t){const [,a,b]=GRASS_PALETTES[t.palette],f={soft:.5,medium:1,strong:1.65}[t.contrast];let dark=grassMix(a,b,.5-.5*f),light=grassMix(a,b,.5+.5*f);if(t.texture==='neon'){dark=grassMix(dark,'#002027',.15);light=grassMix(light,'#bcff78',.10);}else if(t.texture==='tv'){dark=grassMix(dark,'#1a3026',.12);light=grassMix(light,'#b6d7a2',.10);}return [dark,light];}
 function grassCachePut(cache,key,value){if(cache.size>=16)cache.delete(cache.keys().next().value);cache.set(key,value);return value;}
-function grassGeometry(bounds,t=grassCurrent()){
- const key=JSON.stringify([bounds,t]);if(grassGeometries.has(key))return grassGeometries.get(key);
+function grassGeometry(bounds,t=grassCurrent(),extent=bounds){
+ const key=JSON.stringify([bounds,t,extent]);if(grassGeometries.has(key))return grassGeometries.get(key);
  const [x0,y0,x1,y1]=bounds,w=x1-x0,h=y1-y0,mx=(x0+x1)/2,my=(y0+y1)/2,span=Math.hypot(w,h),unit=Math.min(w,h);
- const [dark,light]=grassColors(t),shapes=[],rect=(a,b,c,d)=>[[a,b],[c,b],[c,d],[a,d]],add=(pts,col=light)=>shapes.push({pts,col});
- function clipped(pts,col=light){for(const [axis,edge,sign] of [[0,x0,1],[0,x1,-1],[1,y0,1],[1,y1,-1]]){const out=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],inside=p=>(p[axis]-edge)*sign>=-1e-7,ia=inside(a),ib=inside(b);if(ia)out.push(a);if(ia!==ib){const k=(edge-a[axis])/(b[axis]-a[axis]);out.push([a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k]);}}pts=out;if(!pts.length)break;}if(pts.length>=3)add(pts,col);}
- add(rect(x0,y0,x1,y1),dark);
- if(t.pattern==='wide'||t.pattern==='fine'){const count=t.pattern==='wide'?8:16;for(let i=0;i<count;i+=2)add(rect(x0+i*w/count,y0,x0+(i+1)*w/count,y1));}
- else if(['checker','diamond','diagonal'].includes(t.pattern)){const a=t.pattern==='checker'?0:Math.PI/4,co=Math.cos(a),si=Math.sin(a),size=unit/(t.pattern==='diagonal'?7:6),n=Math.ceil(span/size/2)+1,rot=([x,y])=>[mx+x*co-y*si,my+x*si+y*co];for(let i=-n;i<n;i++){if(t.pattern==='diagonal'){if(i%2===0)clipped(rect(i*size,-span,(i+1)*size,span).map(rot));continue;}for(let j=-n;j<n;j++)if((i+j)%2===0)clipped(rect(i*size,j*size,(i+1)*size,(j+1)*size).map(rot));}}
- else if(t.pattern==='rings'){const band=unit/11,n=Math.ceil(span/2/band);for(let i=n;i>=1;i--){const radius=i*band;clipped(Array.from({length:72},(_,k)=>[mx+radius*Math.cos(k*Math.PI/36),my+radius*Math.sin(k*Math.PI/36)]),i%2?light:dark);}}
- else if(t.pattern==='wave'){const band=h/7,amp=h*.045,curve=x=>amp*Math.sin((x-x0)/w*Math.PI*4);for(let j=-2;j<9;j+=2)for(let k=0;k<32;k++){const a=x0+k*w/32,b=x0+(k+1)*w/32,ya=y0+j*band+curve(a),yb=y0+j*band+curve(b);clipped([[a,ya],[b,yb],[b,yb+band],[a,ya+band]]);}}
- else if(t.pattern==='center')add(rect(mx-w*.15,y0,mx+w*.15,y1));
+ const [ex0,ey0,ex1,ey1]=extent,reach=Math.max(Math.hypot(ex0-mx,ey0-my),Math.hypot(ex1-mx,ey1-my),Math.hypot(ex0-mx,ey1-my),Math.hypot(ex1-mx,ey0-my))*2;const [dark,light]=grassColors(t),shapes=[],rect=(a,b,c,d)=>[[a,b],[c,b],[c,d],[a,d]],add=(pts,col=light)=>shapes.push({pts,col});
+ function clipped(pts,col=light){for(const [axis,edge,sign] of [[0,ex0,1],[0,ex1,-1],[1,ey0,1],[1,ey1,-1]]){const out=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],inside=p=>(p[axis]-edge)*sign>=-1e-7,ia=inside(a),ib=inside(b);if(ia)out.push(a);if(ia!==ib){const k=(edge-a[axis])/(b[axis]-a[axis]);out.push([a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k]);}}pts=out;if(!pts.length)break;}if(pts.length>=3)add(pts,col);}
+ add(rect(ex0,ey0,ex1,ey1),dark);
+ if(t.pattern==='wide'||t.pattern==='fine'){const count=t.pattern==='wide'?8:16;for(let i=2*Math.floor((ex0-x0)/(2*w/count));i<Math.ceil((ex1-x0)/(w/count));i+=2)clipped(rect(x0+i*w/count,ey0,x0+(i+1)*w/count,ey1));}
+ else if(['checker','diamond','diagonal'].includes(t.pattern)){const a=t.pattern==='checker'?0:Math.PI/4,co=Math.cos(a),si=Math.sin(a),size=unit/(t.pattern==='diagonal'?7:6),n=Math.ceil(reach/size/2)+1,rot=([x,y])=>[mx+x*co-y*si,my+x*si+y*co];for(let i=-n;i<n;i++){if(t.pattern==='diagonal'){if(i%2===0)clipped(rect(i*size,-reach,(i+1)*size,reach).map(rot));continue;}for(let j=-n;j<n;j++)if((i+j)%2===0)clipped(rect(i*size,j*size,(i+1)*size,(j+1)*size).map(rot));}}
+ else if(t.pattern==='rings'){const band=unit/11,n=Math.ceil(reach/2/band);for(let i=n;i>=1;i--){const radius=i*band;clipped(Array.from({length:72},(_,k)=>[mx+radius*Math.cos(k*Math.PI/36),my+radius*Math.sin(k*Math.PI/36)]),i%2?light:dark);}}
+ else if(t.pattern==='wave'){const band=h/7,amp=h*.045,curve=x=>amp*Math.sin((x-x0)/w*Math.PI*4);for(let j=2*Math.floor((ey0-y0-amp)/(2*band));j<Math.ceil((ey1-y0+amp)/band);j+=2)for(let k=Math.floor((ex0-x0)*32/w);k<Math.ceil((ex1-x0)*32/w);k++){const a=x0+k*w/32,b=x0+(k+1)*w/32,ya=y0+j*band+curve(a),yb=y0+j*band+curve(b);clipped([[a,ya],[b,yb],[b,yb+band],[a,ya+band]]);}}
+ else if(t.pattern==='center')clipped(rect(mx-w*.15,ey0,mx+w*.15,ey1));
  return grassCachePut(grassGeometries,key,{shapes,dark,light});
 }
 function grassPolygon(ctx,pts,col){ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=col;ctx.fill();}
-function grassSurface(bounds,t=grassCurrent()){
- const key=JSON.stringify([bounds,t]);if(grassSurfaces.has(key))return grassSurfaces.get(key);
- const [x0,y0,x1,y1]=bounds,w=x1-x0,h=y1-y0,cv=document.createElement('canvas');cv.width=Math.ceil(w);cv.height=Math.ceil(h);const ctx=cv.getContext('2d');ctx.scale(cv.width/w,cv.height/h);ctx.translate(-x0,-y0);
- for(const {pts,col} of grassGeometry(bounds,t).shapes)grassPolygon(ctx,pts,col);
+function grassSurface(bounds,t=grassCurrent(),extent=bounds){
+ const key=JSON.stringify([bounds,t,extent]);if(grassSurfaces.has(key))return grassSurfaces.get(key);
+ const [x0,y0,x1,y1]=extent,w=x1-x0,h=y1-y0,cv=document.createElement('canvas');cv.width=Math.ceil(w);cv.height=Math.ceil(h);const ctx=cv.getContext('2d');ctx.scale(cv.width/w,cv.height/h);ctx.translate(-x0,-y0);
+ for(const {pts,col} of grassGeometry(bounds,t,extent).shapes)grassPolygon(ctx,pts,col);
  if(t.texture!=='smooth'){let seed=81923;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};const alpha=t.texture==='real'?.09:t.texture==='tv'?.045:.055;for(let i=0,n=Math.min(42000,Math.ceil(w*h*.12));i<n;i++){const x=x0+rand()*w,y=y0+rand()*h,v=rand();ctx.fillStyle=v<.5?'rgba(0,0,0,'+alpha+')':'rgba(235,255,214,'+alpha+')';ctx.fillRect(x,y,t.texture==='real'?1.2:1,t.texture==='real'?2.2:1);}if(t.texture==='neon'||t.texture==='tv'){const grad=ctx.createRadialGradient((x0+x1)/2,(y0+y1)/2,0,(x0+x1)/2,(y0+y1)/2,Math.hypot(w,h)/2);grad.addColorStop(0,'#ffffff09');grad.addColorStop(1,t.texture==='neon'?'#00182038':'#071b1422');ctx.fillStyle=grad;ctx.fillRect(x0,y0,w,h);}}
  return grassCachePut(grassSurfaces,key,cv);
 }
 function paintGrass(bounds){const [x0,y0,x1,y1]=bounds;g.drawImage(grassSurface(bounds),x0,y0,x1-x0,y1-y0);}
 function projectGrass(bounds,project,poly){for(const {pts,col} of grassGeometry(bounds).shapes)poly(pts.map(p=>project(...p)),col);}
+
+// Continue the field's mowing coordinates through the goal line, clipped to the net floor.
+function goalTurfCorners(w,L,D=72){return [[-w,L],[w,L],[w,L+D],[-w,L+D]];}
+function goalTurfLocal(h,w,L,angle,D=72){const a=h.angle-angle,co=Math.cos(a),si=Math.sin(a);return goalTurfCorners(w,L,D).map(([u,v])=>[v*co-u*si,v*si+u*co]);}
+function paintGoalTurf(h,w,L,D=72){
+ const angle=arenaRotation(),bounds=grassBounds(n2Vertices(rectangular(),customArena())),pts=goalTurfLocal(h,w,L,angle,D),extent=grassBounds(pts);
+ g.save();g.translate(cx,cy);g.rotate(angle);g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.clip();g.drawImage(grassSurface(bounds,grassCurrent(),extent),extent[0],extent[1],extent[2]-extent[0],extent[3]-extent[1]);g.restore();
+}
+function projectGoalTurf(bounds,pts,project,poly,ctx=g){
+ ctx.save();if(poly(pts.map(p=>project(...p)),grassColors(grassCurrent())[0])!==false){ctx.clip();for(const {pts:shape,col} of grassGeometry(bounds,grassCurrent(),grassBounds(pts)).shapes)poly(shape.map(p=>project(...p)),col);}ctx.restore();
+}
+
 function initGrass(){for(const id of GRASS_CONTROLS)$(id).onchange=()=>{if($('settingsPanel').hidden)return;grassReset();draw();};grassStatus();}
 function drawGrassAnnouncement(now){if(!grassMatch||now>=grassAnnounceUntil||goalAnim||setPiece||finalCoast)return;const V=visibleArenaHeight(),y=cy+V/2-28,w=Math.min(c.width*.82,480);g.save();g.globalAlpha=Math.min(1,Math.max(0,(grassAnnounceUntil-now)/450));g.fillStyle='#06141be8';g.fillRect(cx-w/2,y-24,w,25);g.fillStyle='#ddfbe3';g.textAlign='center';g.textBaseline='middle';g.font='600 13px system-ui';g.fillText('GRAMADO · '+grassLabel(),cx,y-11,w-12);g.restore();}
 
@@ -343,7 +355,7 @@ function drawRectField(){g.save();g.translate(cx,cy);g.rotate(arenaRotation());p
 function draw(){if(neonScene())return drawNeonScene();g.clearRect(0,0,c.width,c.height);if(!['pen','penEnd'].includes(stage))for(const h of goals())paintGoalApron(h,false);if(customArena()){drawCustomField()}else if(rectangular()){drawRectField()}else{circle(cx,cy,R);g.fillStyle='#123d2b';g.fill();g.save();g.clip();g.translate(cx,cy);g.rotate(arenaRotation());paintGrass(grassRect(R,R));g.strokeStyle='#ffffff17';g.lineWidth=2;circle(0,0,90);g.stroke();g.beginPath();if(twoGoals()){g.moveTo(0,-R);g.lineTo(0,R);}else{g.moveTo(-R,0);g.lineTo(R,0);}g.stroke();g.beginPath();circle(0,0,3);g.fillStyle='#ffffff88';g.fill();g.globalAlpha=.20;if(logo)imageInside(logo,0,0,155);else{g.fillStyle='#fff';g.textAlign='center';g.font='bold 28px system-ui';g.fillText('ARENA',0,-4);g.font='14px system-ui';g.fillText('FUTEBOL',0,19)}g.restore();let a=Math.asin(half/R),L=postY-cy;g.save();g.translate(cx,cy);g.rotate(arenaRotation());g.translate(-cx,-cy);g.strokeStyle='#89f3ae';g.lineWidth=5;g.beginPath();if(twoGoals()){g.arc(cx,cy,R,a,Math.PI-a);g.moveTo(cx+R*Math.cos(Math.PI+a),cy+R*Math.sin(Math.PI+a));g.arc(cx,cy,R,Math.PI+a,2*Math.PI-a)}else g.arc(cx,cy,R,Math.PI/2+a,Math.PI/2-a+Math.PI*2);g.stroke();g.restore();}
 refereeMarkings();const goalList=goals(),isPen=['pen','penEnd'].includes(stage);
 if(!isPen){for(const h of goalList){let imp=goalWaves.slice().reverse().find(k=>k.index===goalList.indexOf(h));
- if(!rectangular()&&!customArena()){g.save();g.translate(cx,cy);g.rotate(h.angle-Math.PI/2);g.fillStyle='#102920';g.fillRect(-half+.1,goalLine(h)+.1,2*half-.2,72);g.restore();}
+ paintGoalTurf(h,half,goalLine(h),$('sideGoalModel').value==='cable'&&!football?Math.max(72,2*r+6):72);
  paintGoal(h,imp);drawArenaGoalLine(h,half,goalLine(h),false);
  if(h.owner!==null){let p=world(0,goalLine(h)+104,h);g.save();if(imgs[h.owner])imageInside(imgs[h.owner],p.x,p.y,30);else{g.fillStyle='#ffffffcc';g.font='bold 14px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(h.owner?'B':'A',p.x,p.y)}g.restore();}}
 }else drawPenaltyNet(pen);
@@ -1522,8 +1534,8 @@ function drawReplayCamera(fs,progress,mode,isPenalty=false){
  const mark=(a,b)=>line(rot(...a),rot(...b),neon?arenaLineColor(.75):'#e0f5e0a8',1.5);
  if(!s.pen){if(s.goals.length===1&&!rect)mark([-R,0],[R,0]);else mark([0,-360],[0,360]);for(let i=0;i<64;i++){let a=i*Math.PI/32,b=(i+1)*Math.PI/32,rr=rect?54:65;mark([rr*Math.cos(a),rr*Math.sin(a)],[rr*Math.cos(b),rr*Math.sin(b)]);}if(rect){for(const sign of [-1,1]){for(const [dep,hh] of [[84,110],[32,Math.min(100,half+13)]]){const x=sign*RX,X=x-sign*dep;mark([x,-hh],[X,-hh]);mark([X,-hh],[X,hh]);mark([X,hh],[x,hh]);}}}}
  }else if(neon2Layout()||s.pen)n2ReplayPitch(s,rect,verts,rot,poly,line); }g.restore();
- // Keep the net floor opaque even where a circular pitch extends behind the goal chord.
- for(const h of s.goals){const pt=(u,v)=>{const p=world(u,v,h);return [p.x,p.y,0];};poly([pt(-h.w,h.L),pt(h.w,h.L),pt(h.w,h.L+72),pt(-h.w,h.L+72)],neon?'#040d1d':'#102920');}
+ // Extend the same turf pattern under the net in all projected replay cameras.
+ for(const h of s.goals)projectGoalTurf(grassBounds(verts),goalTurfLocal(h,h.w,h.L,s.angle),rot,poly);
  // V10.9 — a uniform perimeter material, including the goal-mouth marking.
  const homePalette=neon?neonPalette(0):null;
  const n2pal=neon2Layout()?n2Palette():null,n2phase=neon2Layout()?n2Phase():0;function perimeterSegment(p,q,sorted=true){if(n2pal){const col=n2RailColor((p[0]+q[0])/2,(p[1]+q[1])/2,0,n2phase,n2pal);line(p,q,col+'30',12,sorted);line(p,q,col,6,sorted);line(p,q,neonBlend(col,'#ffffff',.35),2,sorted);}else{line(p,q,neon?arenaLineColor():'#a4f0b5',neon?5:2.3,sorted);if(neon)line(p,q,arenaLineColor(.32),1.5,sorted);}}
@@ -2204,7 +2216,7 @@ function neonGoal(h,imp,overlay=false){
    const y=L+D*t+amp*(1-(u/w)**2)*t*(sideHit?.22:roofHit?.45:1)*spread;
    return [x,Math.max(L,y)];};
  const trace=(fn,n=24)=>{g.beginPath();for(let i=0;i<=n;i++){const p=fn(i/n);i?g.lineTo(...p):g.moveTo(...p);}g.stroke();};
- if(!overlay){g.fillStyle='#040d1d';g.fillRect(-w,L,w*2,D);}
+ // The net floor is painted in field coordinates before drawing the mesh.
  g.strokeStyle=goalNeonGradient(g,w,palette,.25,'aa');g.lineWidth=.9;
  const cols=Math.ceil(w*2/9);
  for(let i=0;i<=cols;i++)trace(t=>point(-w+2*w*i/cols,t),12);
@@ -2281,7 +2293,7 @@ function penaltyStadiumBackdrop(p,overhead,pr,cheer=null){
  // Fine turf grain, generated once, not every frame.
  let seed=12345;for(let i=0;i<(grassCurrent().texture==='smooth'?0:grassCurrent().texture==='real'?16000:7000);i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const x=seed%W;seed=(Math.imul(seed,1664525)+1013904223)>>>0;const y=top+seed%Math.ceil(H);ctx.fillStyle=i%2?'#c8ffd008':'#00000012';ctx.fillRect(x,y,1.3,1.3);}
  ctx.restore();
- const apron=goalApronBounds(p.w/2,geo.L,opt.netFlex??1);poly([P(-apron.u,apron.front),P(apron.u,apron.front),P(apron.u,apron.back),P(-apron.u,apron.back)],'#081a24');
+ const apron=goalApronBounds(p.w/2,geo.L,opt.netFlex??1);poly([P(-apron.u,apron.front),P(apron.u,apron.front),P(apron.u,apron.back),P(-apron.u,apron.back)],'#081a24');projectGoalTurf(grassBounds(geo.verts),goalTurfCorners(p.w/2,geo.L),P,poly,ctx);
  for(let i=0;i<4;i++){const a=field[i],b=field[(i+1)%4],col=i===1?cols[0]:i===3?cols[1]:'#d5ffff';line(a,b,col+'55',7,10);line(a,b,col,3,9);line(a,b,'#e6ffffbb',.9);}
  const art=penaltyMarkings(p);for(const [a,b] of art.lines)line(P(...a),P(...b),'#f2fff3',Math.max(1.1,scale((a[1]+b[1])/2)*1.9));for(const [x,y,r] of art.dots){const q=P(x,y);ctx.fillStyle='#f8fff8';ctx.beginPath();ctx.ellipse(q[0],q[1],Math.max(1.7,scale(y)*r),Math.max(1,scale(y)*r*(overhead?1:.55)),0,0,Math.PI*2);ctx.fill();}
  // LED boards run the full length of both sides, outside the collision limits.
@@ -2310,7 +2322,7 @@ function drawPenaltyStadium(p,overhead=false,time=replayDrawTime??performance.no
  const strand=(fn,n=8)=>{g.beginPath();for(let i=0;i<=n;i++){const pt=fn(i/n);i?g.lineTo(...pt):g.moveTo(...pt);}g.stroke();};
  const net=()=>{g.save();g.strokeStyle='#c6f4eb9c';g.lineWidth=Math.max(.65,scale(L)*.8);const cols=Math.max(8,Math.round(p.w/12));if(overhead){for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;strand(t=>mesh(u,t,gh));}for(let j=0;j<=7;j++){const t=j/7;strand(u=>mesh(-w+2*w*u,t,gh),cols);}}else{for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;strand(t=>mesh(u,1,gh*t));strand(t=>mesh(u,t,gh));}for(let j=0;j<=8;j++){const z=gh*j/8;strand(u=>mesh(-w+2*w*u,1,z),cols);for(const s of [-1,1])strand(t=>mesh(s*w,t,z));}for(let j=0;j<=6;j++){const t=j/6;strand(u=>mesh(-w+2*w*u,t,gh),cols);}}g.restore();};
  // Rear and roof frame, then real actors, then front posts for natural occlusion.
- g.save();g.beginPath();[q(-w,L),q(w,L),q(w,L+D),q(-w,L+D)].forEach((v,i)=>i?g.lineTo(...v):g.moveTo(...v));g.closePath();g.fillStyle='#05172288';g.fill();g.restore();
+ g.save();g.beginPath();[q(-w,L),q(w,L),q(w,L+D),q(-w,L+D)].forEach((v,i)=>i?g.lineTo(...v):g.moveTo(...v));g.closePath();g.fillStyle='#0517220c';g.fill();g.restore();
  net();for(const s of [-1,1]){stroke(q(s*w,L+D,0),q(s*w,L+D,gh),col+'ba',Math.max(1.2,scale(L)*2));stroke(q(s*w,L,gh),q(s*w,L+D,gh),'#d5f7f4bb',Math.max(1.2,scale(L)*1.6));}stroke(q(-w,L+D,gh),q(w,L+D,gh),'#d7f8f0cc',Math.max(1.2,scale(L)*2));
  if(!overhead)g.drawImage(bg.front,0,0);
  const actors=[p.striker,p.keeper,p.ball].slice().sort((a,b)=>b.y-a.y);
@@ -2458,7 +2470,7 @@ function drawNeonScene(){g.clearRect(0,0,c.width,c.height);g.save();const gs=goa
 
  if(logo){g.save();path();g.clip();g.globalAlpha=n2?.08:.15;imageInside(logo,cx,cy,150);g.restore();}
  refereeMarkings();if(!n2)paintNeonWall(path);
- for(const h of gs){g.save();g.translate(cx,cy);g.rotate(h.angle-Math.PI/2);g.fillStyle='#081a24';g.fillRect(-half+.6,goalLine(h),2*half-1.2,28);g.restore();neonGoal(h,goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h)));}
+ for(const h of gs){paintGoalTurf(h,half,goalLine(h));neonGoal(h,goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h)));}
  if(customArena()&&$('arenaShape').value==='obstacles'){for(const [x,y] of obstacles){const a=arenaRotation();circle(cx+x*Math.cos(a)-y*Math.sin(a),cy+x*Math.sin(a)+y*Math.cos(a),12);g.fillStyle='#58708a';g.fill();g.strokeStyle='#d1c7ff';g.lineWidth=2;g.stroke();}}drawClassicObstacles();
  drawSprintIndicators();for(const p of balls){if(p.i===2)drawFootball(p);else neonDisc(p);}if(goalAnim){if(goalAnim.obj.i===2)drawFootball(goalAnim.obj);else neonDisc(goalAnim.obj);} 
  if(goalAnim)for(const h of gs){const p=local(goalAnim.obj,h);if(p.v>=goalLine(h)&&Math.abs(p.u)<half){g.save();clipGoalObject(goalAnim.obj);neonGoal(h,goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h)),true);g.restore();}}
