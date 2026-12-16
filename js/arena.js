@@ -96,6 +96,9 @@ function startGoalAnimation(src,h,now,index){
     goalAnim.netWidth=half;goalAnim.netCable=$('sideGoalModel').value==='cable';
   }
   balls=balls.filter(b=>b!==src);
+  // Passive post-goal braking uses the same curve as the final whistle.
+  // Keep the live motion state out of replay snapshots (which spread goalAnim).
+  Object.defineProperty(goalAnim,'coast',{value:createCoast(now,false,totoMode(),0,'goal'),enumerable:false});
   if(neonLayout())neonTrace(goalAnim.obj);
   if(!classic&&replay){captureReplayGoal(now);lastFrame=now;}
 }
@@ -140,6 +143,7 @@ function tickGoalAnimation(now,dt){
   if(!goalAnim)return false;
   const A=goalAnim,o=A.obj,h={angle:A.angle},L=goalLine(h),co=Math.cos(h.angle),si=Math.sin(h.angle);
  if(A.netDone){if(now>=A.end){prepareGoalRestart(now);return false;}return true;}
+ if(A.coast&&A.coast.elapsed<FINAL_COAST_MS/1000)tickFinalCoast(now,A.coast);
  const physical=o.i===2;
  dt=Math.min(dt,Math.max(0,(now-A.start)/1000));
  if(!physical)dt=Math.min(dt,Math.max(0,(A.netEnd-Math.max(A.start,now-dt*1000))/1000));
@@ -163,7 +167,6 @@ function tickGoalAnimation(now,dt){
     const oldX=o.x,oldY=o.y,oldVX=o.vx,oldVY=o.vy,pos=world(u,v,h);o.x=pos.x;o.y=pos.y;o.vx=vv*co-vu*si;o.vy=vv*si+vu*co;
     o.z=0;o.vz=0;o.omega=(o.omega||0)*Math.exp(-2.6*step);o.angle=(o.angle||0)+o.omega*step;if(o.i===2)advanceBallRoll(o,step);else {playerSphereAdvance(o,o.x-oldX,o.y-oldY,step,oldVX,oldVY);if(neonLayout())neonTrace(o,step);}
   }
-  neonTraceScene(dt);
   const done=now>=A.netEnd&&(!physical||netBallResting(o));
   if(replay&&(now-lastFrame>=(matchExclusiveReplay()?16:40)||done)){lastFrame=now;const at=physical?now:Math.min(now,A.netEnd);if(at>replay.frames.at(-1).time)captureReplayGoal(at);}
   if(done){A.netDone=true;if(replay){A.end=Infinity;const saved=replay;ArenaAudio.replayIntro(()=>{if(goalAnim!==A||replay!==saved)return;const t=performance.now();replay.start=t;A.end=t+replayTotalDuration(replay.frames,REPLAY_MS);});}else{A.end=Infinity;ArenaAudio.afterGoalNarration(()=>{if(goalAnim===A)A.end=performance.now();});}}
@@ -300,13 +303,16 @@ function finish(winner=null,now=performance.now()){
 }
 function startCoast(now,isPen,isToto,rate,kind){
  kickoff=null;
+ finalCoast=createCoast(now,isPen,isToto,rate,kind);
+}
+function createCoast(now,isPen,isToto,rate,kind){
  const objects=isPen?[pen.striker,pen.keeper,pen.ball]:balls.slice();
  const motion=objects.map(b=>{
    let vx=b.vx||0,vy=b.vy||0,omega=b.omega||0,keeperU=null,keeperVU=0;
    if(!isPen&&!isToto&&b.keeper){const h=goals().find(h=>h.owner===b.i);if(h){keeperU=local(b,h).u;keeperVU=-(vx+rate*(b.y-cy))*Math.sin(h.angle)+(vy-rate*(b.x-cx))*Math.cos(h.angle);}}
    return {b,vx,vy,omega,keeperU,keeperVU};
  });
- finalCoast={start:now,elapsed:0,isPen,isToto,rate,motion,kind};
+ return {start:now,elapsed:0,isPen,isToto,rate,motion,kind};
 }
 function coastBound(value,velocity,lo,hi){
  if(hi<=lo)return [(lo+hi)/2,0];
@@ -340,8 +346,8 @@ function coastCollisions(motion,isToto){
    if(v>0){const impulse=1.45*v/sum;a.vx-=impulse*ia*nx;a.vy-=impulse*ia*ny;b.vx+=impulse*ib*nx;b.vy+=impulse*ib*ny;}
  }
 }
-function tickFinalCoast(now){
- const A=finalCoast;if(!A)return;
+function tickFinalCoast(now,A=finalCoast){
+ if(!A)return;
  const until=clip((now-A.start)/1000,0,FINAL_COAST_MS/1000),T=FINAL_COAST_MS/1000;
  // Smooth deceleration: f(0)=1, f(T)=0, with zero slope at both ends.
  const factor=t=>{const x=clip(t/T,0,1);return 1-x*x*(3-2*x);};
@@ -349,7 +355,7 @@ function tickFinalCoast(now){
  while(A.elapsed<until-1e-8){
    const real=Math.min(.008,until-A.elapsed),f=factor(A.elapsed+real*.5),dt=real*f;A.elapsed+=real;
    const rollSample=playerSphereSample(A.motion.map(m=>m.b),dt);
-   if(!A.isPen){arenaAngle=(arenaAngle+A.rate*dt)%(2*Math.PI);advanceClassicObstacles(dt);}
+   if(!A.isPen&&A.kind!=='goal'){arenaAngle=(arenaAngle+A.rate*dt)%(2*Math.PI);advanceClassicObstacles(dt);}
    for(const m of A.motion){const b=m.b;
      if(A.isToto&&b.i!==2){[b.y,b.vy]=coastBound(b.y+b.vy*dt,b.vy,b.base-b.amp,b.base+b.amp);b.vx=0;b.phase=(b.phase||0)+dt*(b.f||1);b.ring=(b.ring||0)+5*dt;continue;}
      if(m.keeperU!==null){const h=goals().find(h=>h.owner===b.i);if(h){const span=Math.max(0,half-b.rad-3);[m.keeperU,m.keeperVU]=coastBound(m.keeperU+m.keeperVU*dt,m.keeperVU,-span,span);const p=world(m.keeperU,goalLine(h)-b.rad-2,h);b.x=p.x;b.y=p.y;b.vx=-Math.sin(h.angle)*m.keeperVU-A.rate*(b.y-cy);b.vy=Math.cos(h.angle)*m.keeperVU+A.rate*(b.x-cx);b.phase=(b.phase||0)+dt*2;continue;}}
@@ -368,6 +374,7 @@ function tickFinalCoast(now){
  const scale=factor(until);
  for(const m of A.motion){const b=m.b;m.vx=b.vx;m.vy=b.vy;m.omega=b.omega;b.vx*=scale;b.vy*=scale;b.omega*=scale;if(until>=T){b.vx=b.vy=b.vz=b.omega=b.rollX=b.rollY=0;b.z=0;b.sprinting=false;b.trailPath=[[b.x,b.y]];b.trailLast=[b.x,b.y];b.trailDir=null;}}
  if(until>=T){
+   if(A.kind==='goal')return;
    finalCoast=null;
    const label=A.kind==='final'?'FIM DE JOGO':A.kind==='half'?'1º TEMPO':A.kind==='extraHalf'?'1º TEMPO DA PRORROGAÇÃO':A.kind==='extraStart'?'TEMPO NORMAL':stage==='extra'?'PRORROGAÇÃO':'TEMPO NORMAL';
    // The stop animation finishes unobstructed; announce only while everyone is stationary.
