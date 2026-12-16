@@ -365,3 +365,18 @@ body.neon.neon3 #n2Nav #n3Reset{display:flex!important;order:2}
 body.neon.neon3 #n2Nav #n2Settings{display:flex!important;order:5;transform:none;width:100%;height:clamp(55px,8.2vh,86px);border-radius:15px;padding:4px 2px}
 body.neon.neon3 #n2Nav #n2Settings svg{transform:none;width:clamp(22px,4.6vw,35px);height:clamp(22px,4.6vw,35px)}
 @media(orientation:landscape) and (max-height:520px){body.neon.neon3 #n2Nav #n2Settings{height:35px;flex-direction:row}body.neon.neon3 #n2Nav #n2Settings svg{width:18px;height:18px}}
+
+/* V12.17.5 — Neon 2: same five actions as Neon 3, angular styling preserved. */
+body.neon.neon2:not(.neon3) #n2Nav{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));width:min(100%,680px);gap:clamp(3px,1vw,10px);padding:0 12px}
+body.neon.neon2:not(.neon3) #n2Nav button{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:100%;max-width:none;height:clamp(38px,5.8vh,62px);padding:3px 2px}
+body.neon.neon2:not(.neon3) #n2Nav .n3-nav-label{display:block!important;font:750 clamp(7px,1.8vw,11px)/1.1 system-ui;transform:skew(17deg)}
+body.neon.neon2:not(.neon3) #n2Nav #n2Field{order:1;color:#50ff82;border-color:#34fa6d}
+body.neon.neon2:not(.neon3) #n2Nav #n3Reset{display:flex!important;order:2}
+body.neon.neon2:not(.neon3) #n2Nav #n2Play{order:3;color:#65ffa4;border-color:#35df82}
+body.neon.neon2:not(.neon3) #n2Nav #n2Play.n3-playing>svg:not(.n3-pause-icon){display:none}
+body.neon.neon2:not(.neon3) #n2Nav #n2Play.n3-playing>.n3-pause-icon{display:block!important}
+body.neon.neon2:not(.neon3) #n2Nav #n2Stats{order:4}
+body.neon.neon2:not(.neon3) #n2Nav #n2Settings{order:5;height:clamp(38px,5.8vh,62px)}
+body.neon.neon2:not(.neon3) #n2Nav #n2History,body.neon.neon2:not(.neon3) #n2Nav #n2Teams,body.neon.neon2:not(.neon3) #n2Nav #n3Tactics{display:none!important}
+body.neon.neon2:not(.neon3) #n2Nav button:disabled{opacity:.45}
+@media(orientation:landscape) and (max-height:520px){body.neon.neon2:not(.neon3) #n2Nav button,body.neon.neon2:not(.neon3) #n2Nav #n2Settings{height:30px;flex-direction:row;gap:3px}body.neon.neon2:not(.neon3) #n2Nav .n3-nav-label{font-size:8px}}
