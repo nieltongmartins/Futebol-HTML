@@ -43,7 +43,7 @@ function n3GoalGlow(h,L,w,front=false){
 
 function n3Ring(verts,depth,rect){
  if(!rect)return arenaStandRing(verts,depth*100);
- const [x0,y0,x1,y1]=grassBounds(verts),x=x1+depth*Math.max(126,n3NetClearance()+48),y=y1+depth*58,bevel=Math.min(21,depth*28);
+ const [x0,y0,x1,y1]=grassBounds(verts),x=x1+depth*Math.max(126,n3NetClearance()+48),y=y1+depth*114,bevel=Math.min(21,depth*28);
  return [[-x+bevel,-y],[x-bevel,-y],[x,-y+bevel],[x,y-bevel],[x-bevel,y],[-x+bevel,y],[-x,y-bevel],[-x,-y+bevel]];
 }
 function n3View(verts=n2Vertices(rectangular(),customArena()),gs=goals()){
@@ -52,7 +52,7 @@ function n3View(verts=n2Vertices(rectangular(),customArena()),gs=goals()){
  for(const [x,y] of n3Ring(verts,1,rectangular()))add(x*co-y*si,x*si+y*co);
  for(const h of gs)for(const u of [-half-10,half+10])for(const v of [goalLine(h),goalLine(h)+82+24*Math.max(0,(opt.netFlex??1)-1)]){const p=world(u,v,h),x=p.x-cx,y=p.y-cy;add(x*Math.cos(turn)-y*Math.sin(turn),x*Math.sin(turn)+y*Math.cos(turn));}
  const k=Math.max(.01,Math.min((c.width*aspect-10)/(2*Math.max(1,X)),(c.height-10)/(2*Math.max(1,Y))));
- return {aspect,turn,k,point:(x,y)=>n3PerspectivePoint(cx+k/aspect*((x-cx)*Math.cos(turn)-(y-cy)*Math.sin(turn)),cy+k*((x-cx)*Math.sin(turn)+(y-cy)*Math.cos(turn)),c.width,c.height,n3Setting('n3Perspective'))};
+ const tilt=n3Setting('n3Perspective'),point=(x,y,z=0)=>{const q=n3PerspectivePoint(cx+k/aspect*((x-cx)*Math.cos(turn)-(y-cy)*Math.sin(turn)),cy+k*((x-cx)*Math.sin(turn)+(y-cy)*Math.cos(turn)),c.width,c.height,tilt);return {x:q.x,y:q.y-z*k*q.k*Math.sin(tilt*Math.PI*.38),k:q.k*k};};return {aspect,turn,k,tilt,point};
 }
 function n3Stadium(verts,gs){
  const rect=rectangular(),angle=arenaRotation(),pal=stadiumCrowdPalettes(),rel=gs.map(h=>({angle:h.angle-angle,L:goalLine(h),owner:h.owner})),key=JSON.stringify([verts,pal,rel.map(h=>[Math.round(h.angle*1000),h.L,h.owner]),half,opt.netFlex]);
@@ -62,15 +62,13 @@ function n3Stadium(verts,gs){
   const path=pts=>{ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();};
   const fill=(pts,col)=>{path(pts);ctx.fillStyle=col;ctx.fill();};
   const stroke=(pts,col,w,glow=0)=>{ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineJoin='round';ctx.shadowColor=col;ctx.shadowBlur=glow;path(pts);ctx.stroke();ctx.restore();};
-  const ring=d=>n3Ring(verts,d,rect);
+  const ring=d=>n3Ring(verts,d,rect),fans=[];
   fill(outer,'#02080d');stroke(outer,'#314e5b',2);
   fill(ring(.91),'#12212c');fill(ring(.79),'#060c14');fill(ring(.66),'#25333c');fill(ring(.56),'#07151d');fill(ring(.47),'#172c35');fill(ring(.36),'#0a2025');fill(ring(.22),'#081216');
   const clear=(x,y,pad=0)=>!rel.some(h=>{const co=Math.cos(h.angle),si=Math.sin(h.angle),v=x*co+y*si,u=-x*si+y*co;return v>h.L-5&&v<h.L+82+24*Math.max(0,(opt.netFlex??1)-1)+pad&&Math.abs(u)<half+12+pad;});
-  const fan=(x,y,i,row,k)=>{const team=stadiumCrowdHash(i,row,k+20)>.47?0:1,col=stadiumCrowdColor(pal[team],i,row,k),size=2.8+stadiumCrowdHash(i,row,k+9)*.8;
-     ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(-x,y));ctx.fillStyle='#0009';ctx.beginPath();ctx.ellipse(1,2,size*1.3,size*.85,0,0,Math.PI*2);ctx.fill();
-     const shirt=ctx.createLinearGradient(-size,0,size,size*2);shirt.addColorStop(0,neonBlend(col,'#ffffff',.25));shirt.addColorStop(.55,col);shirt.addColorStop(1,neonBlend(col,'#000000',.65));ctx.fillStyle=shirt;ctx.beginPath();ctx.ellipse(0,1.4,size,size*1.16,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=stadiumCrowdHash(i+9,row,k)>.5?'#c19775':'#74513f';ctx.beginPath();ctx.arc(0,-size*.9,size*.56,0,Math.PI*2);ctx.fill();ctx.restore();};
-  for(let row=0;row<4;row++){
-   const ringPts=ring(.57+row*.11);
+  const fan=(x,y,i,row,k)=>{const team=stadiumCrowdHash(i,row,k+20)>.47?0:1,col=stadiumCrowdColor(pal[team],i,row,k),size=2.8+stadiumCrowdHash(i,row,k+9)*.8;fans.push({x,y,team,col,size,row,phase:stadiumCrowdHash(i,row,k+77)*Math.PI*2,flag:k%17===5&&row%2===0,skin:stadiumCrowdHash(i+9,row,k)>.5?'#c19775':'#74513f'});};
+  for(let row=0;row<7;row++){
+   const ringPts=ring(.43+row*.084);
    for(let i=0;i<ringPts.length;i++){
     if(rect&&(i===2||i===6))continue;const a=ringPts[i],b=ringPts[(i+1)%ringPts.length],d=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.floor(d/8.2));
     for(let k=0;k<n;k++){if(k%13===12||stadiumCrowdHash(i+3,row,k)<.12)continue;const t=(k+.5)/n,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;if(!clear(x,y,4))continue;
@@ -98,10 +96,57 @@ function n3Stadium(verts,gs){
   if(rect){const [a,b,d,e]=grassBounds(verts);for(const sign of [-1,1])for(const f of [-.48,.48]){const x=d*f,y=sign*(e+24);ctx.save();ctx.translate(x,y);ctx.rotate(sign<0?Math.PI:0);ctx.fillStyle='#08151d';ctx.fillRect(-27,-13,54,26);ctx.strokeStyle='#34515b';ctx.lineWidth=.8;ctx.strokeRect(-27,-13,54,26);ctx.strokeStyle=neonBlend(neonColor(sign<0?1:0),'#ffffff',.20);ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=9;ctx.lineWidth=3;for(const off of [-5,5]){ctx.beginPath();ctx.moveTo(off-3,9);ctx.lineTo(off+3,-9);ctx.stroke();}ctx.restore();}}
   // LED lighting around each goal tunnel, tinted by the defending team.
   for(const h of rel){ctx.save();ctx.rotate(h.angle-Math.PI/2);const color=h.owner===1?neonColor(1):neonColor(0),L=h.L;ctx.fillStyle='#07141d';ctx.fillRect(-half-12,L,half*2+24,86);ctx.strokeStyle=neonBlend(color,'#ffffff',.32);ctx.shadowColor=color;ctx.shadowBlur=13;ctx.lineWidth=2.4;for(const sign of [-1,1]){ctx.beginPath();ctx.moveTo(sign*(half+9),L+12);ctx.lineTo(sign*(half+9),L+60);ctx.stroke();}ctx.restore();}
-  cache=n3Stadium.cache={key,cv,ox,oy};
+  cache=n3Stadium.cache={key,cv,ox,oy,fans};
  }
  g.save();g.translate(cx,cy);g.rotate(angle);g.drawImage(cache.cv,cache.ox,cache.oy,cache.cv.width/2,cache.cv.height/2);g.restore();
 }
+
+// Neon 3 uses the same floor homography but projects height independently.
+function n3WorldFromLocal(x,y,a){return [cx+x*Math.cos(a)-y*Math.sin(a),cy+x*Math.sin(a)+y*Math.cos(a)];}
+function n3Line(v,pts,col,width=1,glow=0){if(pts.length<2)return;g.save();g.scale(1/v.aspect,1);g.lineCap='round';g.lineJoin='round';g.strokeStyle=col;g.lineWidth=width;g.shadowColor=col;g.shadowBlur=glow;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p.x*v.aspect,p.y):g.moveTo(p.x*v.aspect,p.y));g.stroke();g.restore();}
+const n3FanSprites=new Map();
+function n3FanSprite(f){const key=f.col+f.skin;if(n3FanSprites.has(key))return n3FanSprites.get(key);const cv=document.createElement('canvas');cv.width=cv.height=40;const ctx=cv.getContext('2d');ctx.translate(20,20);const shirt=ctx.createLinearGradient(-9,-5,9,12);shirt.addColorStop(0,neonBlend(f.col,'#ffffff',.36));shirt.addColorStop(.5,f.col);shirt.addColorStop(1,neonBlend(f.col,'#000000',.64));ctx.fillStyle='#0008';ctx.beginPath();ctx.ellipse(2,10,10,5,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=shirt;ctx.beginPath();ctx.ellipse(0,4,8,11,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=f.skin;ctx.beginPath();ctx.arc(0,-8,5.4,0,Math.PI*2);ctx.fill();if(n3FanSprites.size>64)n3FanSprites.clear();n3FanSprites.set(key,cv);return cv;}
+function n3Crowd(v,a){
+ const time=replayDrawTime??performance.now(),cheer=goalAnim&&time>=goalAnim.start?{who:goalAnim.scoringTeam,age:(time-goalAnim.start)/1000}:null;
+ const fans=n3Stadium.cache?.fans||[],items=fans.map(f=>{const [x,y]=n3WorldFromLocal(f.x,f.y,a),foot=v.point(x,y,3+f.row*3);return {f,x,y,foot};}).sort((a,b)=>a.foot.y-b.foot.y);
+ g.save();g.scale(1/v.aspect,1);
+ for(const {f,x,y,foot} of items){const phase=f.phase+time*.004,active=cheer?.who===f.team,jump=active?Math.max(0,Math.sin(time*.017+f.phase))*8:Math.sin(phase)*.9,sz=Math.max(1.8,f.size*foot.k),p=v.point(x,y,3+f.row*3+jump),X=p.x*v.aspect,Y=p.y-jump*p.k*.28;
+  g.drawImage(n3FanSprite(f),X-sz*2,Y-sz*2,sz*4,sz*4);
+  if(active||f.flag||Math.sin(phase)>.96){g.strokeStyle=f.col;g.lineWidth=Math.max(.65,sz*.23);g.beginPath();g.moveTo(X-sz*.5,Y);g.lineTo(X-sz*1.35,Y-sz*(1.3+.3*Math.sin(phase)));g.moveTo(X+sz*.5,Y);g.lineTo(X+sz*1.35,Y-sz*(1.3-.3*Math.sin(phase)));g.stroke();}
+  if(f.flag){const tip=Y-sz*3.6;g.strokeStyle='#a9d3d8';g.lineWidth=.8;g.beginPath();g.moveTo(X+sz,Y);g.lineTo(X+sz,tip);g.stroke();g.fillStyle=f.col;g.beginPath();g.moveTo(X+sz,tip);g.lineTo(X+sz*(3.4+.35*Math.sin(phase)),tip+sz*.55);g.lineTo(X+sz*3,tip+sz*1.7);g.lineTo(X+sz,tip+sz*1.2);g.closePath();g.fill();}
+ }
+ g.restore();
+}
+function n3Goal3D(v,h,imp,front=false){
+ const L=goalLine(h),w=half,D=72,H=Math.max(72,Number($('ballSize').value)+8),now=replayDrawTime??performance.now(),age=imp?Math.max(0,(now-imp.at)/1000):9,dur=(imp?.duration||2000)/1000,amp=imp&&age<dur?(imp.strength||0)*Math.exp(-age*2)*Math.sin(age*13):0,hit=clip(imp?.u||0,-w,w),col=neonBlend(neonColor(h.owner===1?1:0),'#ffffff',.30),mesh=neonBlend(col,'#ffffff',.40)+'a0';
+ const P=(u,t,z)=>{const spread=Math.exp(-((u-hit)**2)/Math.max(1,w*w*1.4)),def=amp*(1-(u/w)**2)*t*spread,side=imp?.surface==='side'?Math.sign(hit||1)*amp*Math.pow(Math.abs(u)/w,4)*Math.sin(Math.PI*t)*spread*.85:0,p=world(u+side,L+D*t+def,h);return v.point(p.x,p.y,z);};
+ const line=(pts,c=mesh,width=.75,glow=0)=>n3Line(v,pts,c,width,glow);
+ const trace=(fn,n=12,c=mesh,width=.75,glow=0)=>line(Array.from({length:n+1},(_,i)=>fn(i/n)),c,width,glow);
+ const cols=Math.max(8,Math.ceil(w*2/10));
+ if(!front){for(let j=0;j<=6;j++){const z=H*j/6;trace(t=>P(-w+2*w*t,1,z),cols);for(const u of [-w,w])trace(t=>P(u,t,z),8);}for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;line([P(u,1,0),P(u,1,H)]);}for(const u of [-w,w])for(let i=0;i<=7;i++)line([P(u,i/7,0),P(u,i/7,H)]);return;}
+ for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;trace(t=>P(u,t,H));}for(let j=1;j<=8;j++)trace(t=>P(-w+2*w*t,j/8,H),cols);
+ const glow=9*n3Setting('n3EdgeGlow'),width=Math.max(2,v.k*3);
+ for(const u of [-w,w]){line([P(u,0,0),P(u,0,H)],col,width,glow);line([P(u,0,H),P(u,1,H)],col,width*.65,glow);}
+ line([P(-w,1,H),P(w,1,H)],col,width*.65,glow);line([P(-w,0,H),P(w,0,H)],'#f5fff5',width,glow);
+}
+function n3Actor(v,p){
+ const z=p.i===2?(p.z||0):0,ground=v.point(p.x,p.y),center=v.point(p.x,p.y,p.rad+z),r=Math.max(1,p.rad*center.k);
+ g.save();g.scale(1/v.aspect,1);const x=center.x*v.aspect,y=center.y,gx=ground.x*v.aspect,gy=ground.y;
+ g.fillStyle='rgba(0,0,0,.38)';g.beginPath();g.ellipse(gx+r*.25,gy+r*.25,r*.95,r*(.85-.42*v.tilt),0,0,Math.PI*2);g.fill();
+ if(p.i===2){const cv=renderBallSurface(p);g.drawImage(cv,x-r,y-r,2*r,2*r);}else{
+  const col=neonColor(p.i);g.save();g.strokeStyle=neonBlend(col,'#ffffff',.2);g.shadowColor=col;g.shadowBlur=10;g.lineWidth=2;g.beginPath();g.ellipse(gx,gy+r*.2,r*1.07,r*(.9-.43*v.tilt),0,0,Math.PI*2);g.stroke();g.restore();
+  drawPlayerSphere(g,p,x,y,r,replayDrawTime??performance.now(),imgs[p.i],null,false,false);
+ }
+ g.restore();
+}
+function n3DrawDepth(v,gs,a){
+ n3Crowd(v,a);
+ for(const h of gs)n3Goal3D(v,h,goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h)));
+ const actors=[...balls,...(goalAnim?[goalAnim.obj]:[])].sort((a,b)=>v.point(a.x,a.y).y-v.point(b.x,b.y).y);
+ for(const p of actors)n3Actor(v,p);
+ for(const h of gs)n3Goal3D(v,h,goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h)),true);
+}
+
 function drawNeon3Scene(){
  document.body.classList.remove('n3-projection');const gs=goals(),verts=n2Vertices(rectangular(),customArena()),v=n3View(verts,gs),a=arenaRotation();
  g.clearRect(0,0,c.width,c.height);g.fillStyle='#030c12';g.fillRect(0,0,c.width,c.height);g.save();g.translate(cx,cy);g.scale(v.k/v.aspect,v.k);g.rotate(v.turn);g.translate(-cx,-cy);
@@ -114,13 +159,10 @@ function drawNeon3Scene(){
  if(logo){g.save();path();g.clip();g.globalAlpha=.08;imageInside(logo,cx,cy,150);g.restore();}
  n3GlowPath(path,'#27ff62',n3Setting('n3EdgeGlow'),2.4);
  refereeMarkings();
- for(const h of gs){paintGoalTurf(h,half,goalLine(h));n3GoalGlow(h,goalLine(h),half);neonGoal(h,goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h)));}
+ for(const h of gs){paintGoalTurf(h,half,goalLine(h));n3GoalGlow(h,goalLine(h),half);}
  if(customArena()&&$('arenaShape').value==='obstacles'){for(const [x,y] of obstacles){circle(cx+x*Math.cos(a)-y*Math.sin(a),cy+x*Math.sin(a)+y*Math.cos(a),12);g.fillStyle='#58708a';g.fill();}}drawClassicObstacles();drawSprintIndicators();
- const actor=p=>{if(p.i===2){drawFootball(p);return;}g.save();g.shadowColor=neonColor(p.i);g.shadowBlur=11;g.strokeStyle=neonBlend(neonColor(p.i),'#ffffff',.34);g.lineWidth=2;circle(p.x,p.y,p.rad*1.05);g.stroke();g.restore();neonDisc(p);};
- for(const p of balls)actor(p);if(goalAnim)actor(goalAnim.obj);
- for(const h of gs){const L=goalLine(h);for(const b of [...balls,...(goalAnim?[goalAnim.obj]:[])])if(goalBarOverlap(b,h,half,L)){g.save();clipGoalObject(b);neonGoal(h,goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h)),true);g.restore();}drawOverheadBar(h,half,L);n3GoalGlow(h,L,half,true);}
  if(goalAnim&&goalBanner&&replayDrawTime==null&&(!replay||replay.start===null))neonFireworks(Math.max(0,(performance.now()-goalAnim.start)/1000),goalBanner.who);
- g.restore();n3Warp(n3Setting('n3Perspective'));
+ g.restore();n3Warp(n3Setting('n3Perspective'));n3DrawDepth(v,gs,a);
  if(goalAnim&&goalBanner&&replayDrawTime==null&&(!replay||replay.start===null)){g.save();g.translate(cx,cy);g.scale(1/v.aspect,1);g.textAlign='center';g.textBaseline='middle';g.shadowColor='#000';g.shadowBlur=10;g.fillStyle='#fff';g.font='900 '+Math.min(65,c.width*v.aspect*.13)+'px Arial';g.fillText('GOOOOL!',0,-25,c.width*v.aspect*.8);g.font='900 26px Arial';g.fillText(neonAbbr(goalBanner.who),0,25);g.restore();}
 }
 function n3CanPause(){return running&&['normal','extra'].includes(stage)&&!goalAnim&&!setPiece&&!finalCoast&&!sideChange&&!restartUntil;}
@@ -2657,9 +2699,9 @@ const traceBaseStep=step;step=function(dt,now){playerSpherePending=playerSphereS
 const traceBasePenTick=penTick;penTick=function(now,dt){const p=pen;if(p&&!['replay','result'].includes(p.state)){playerSpherePending=playerSphereSample([p.striker,p.keeper],dt);try{if(!p.striker.trailPath)neonTracePen(p);traceBasePenTick(now,dt);playerSphereFlush();if(pen===p&&p.state!=='replay')neonTracePen(p,dt);}finally{playerSpherePending=null;}}else traceBasePenTick(now,dt);};
 $('skipReplay').addEventListener('click',skipCurrentReplay);$('endReplay').addEventListener('click',endAllReplays);
 
-function initN2(){const drawer=$('n2Drawer'),body=$('n2DrawerBody');const close=()=>drawer.hidden=true;$('n2Close').onclick=close;$('n2Settings').onclick=()=>{close();$('neonSettingsBtn').click();};$('n2Play').onclick=()=>{close();if(neon3Layout())n3TogglePlay();else $('start').click();};function show(title){body.replaceChildren();$('n2DrawerTitle').textContent=title;drawer.hidden=false;}function action(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{close();fn();};body.append(b);}
- $('n2Field').onclick=()=>{if(!drawer.hidden){close();return;}show('Arena');body.className='n2-actions';action('Voltar ao campo',()=>{});action('Reiniciar partida',()=>$('reset').click());if(neon3Layout())action('Histórico de gols',()=>$('n2History').click());action('Tela cheia',()=>$('fullBtn').click());action('Configurações',()=>$('neonSettingsBtn').click());};
- $('n3Tactics').onclick=()=>{show('Táticas');body.className='n2-actions';for(const [label,id] of [['Inteligência artificial','ai'],['Formação','teamSize'],['Goleiro reativo','reactKeeper'],['Proteção da área','keeperAreaClear'],['Cobertura defensiva','defensiveCoverage'],['Sprint livre','freeSprint']]){const el=$(id),row=document.createElement('div');row.className='n3-tactic-row';const a=document.createElement('span'),b=document.createElement('strong');a.textContent=label;b.textContent=el.type==='checkbox'?(el.checked?'Ativado':'Desativado'):(el.selectedOptions?.[0]?.textContent||el.value);row.append(a,b);body.append(row);}if(!$('settingsPanel').hidden)action('Alterar configurações',()=>$('neonSettingsBtn').click());};$('n2Stats').onclick=()=>{show('Estatísticas da partida');body.className='';updateStats();body.innerHTML=$('statsRows').innerHTML;};$('n2History').onclick=()=>{show('Histórico de gols');body.className='';body.innerHTML=$('events').innerHTML;};$('n2Teams').onclick=()=>{show('Equipes');body.className='';for(let i=0;i<2;i++){const row=document.createElement('div');row.className='n2-team';if(imgs[i])row.append(crestClone(imgs[i]));const label=document.createElement('strong');label.textContent=names[i];label.style.color=neonColor(i);row.append(label);body.append(row);}};document.addEventListener('keydown',e=>{if(e.key==='Escape'&&neon2Layout())close();});}
+function initN2(){const drawer=$('n2Drawer'),body=$('n2DrawerBody');const close=()=>drawer.hidden=true;$('n2Close').onclick=close;$('n2Settings').onclick=()=>{close();$('neonSettingsBtn').click();};$('n2Play').onclick=()=>{close();if(neon3Layout())n3TogglePlay();else $('start').click();};$('n3Reset').onclick=()=>{close();$('reset').click();};function show(title){body.replaceChildren();$('n2DrawerTitle').textContent=title;drawer.hidden=false;}function action(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{close();fn();};body.append(b);}
+ $('n2Field').onclick=()=>{if(!drawer.hidden){close();return;}show('Arena');body.className='n2-actions';action('Voltar ao campo',()=>{});action('Reiniciar partida',()=>$('reset').click());if(neon3Layout())action('Histórico de gols',()=>$('n2History').click());if(neon3Layout())action('Táticas',()=>$('n3Tactics').click());action('Tela cheia',()=>$('fullBtn').click());action('Configurações',()=>$('neonSettingsBtn').click());};
+ $('n3Tactics').onclick=()=>{show('Táticas');body.className='n2-actions';for(const [label,id] of [['Inteligência artificial','ai'],['Formação','teamSize'],['Goleiro reativo','reactKeeper'],['Proteção da área','keeperAreaClear'],['Cobertura defensiva','defensiveCoverage'],['Sprint livre','freeSprint']]){const el=$(id),row=document.createElement('div');row.className='n3-tactic-row';const a=document.createElement('span'),b=document.createElement('strong');a.textContent=label;b.textContent=el.type==='checkbox'?(el.checked?'Ativado':'Desativado'):(el.selectedOptions?.[0]?.textContent||el.value);row.append(a,b);body.append(row);}if(!$('settingsPanel').hidden)action('Alterar configurações',()=>$('neonSettingsBtn').click());};$('n2Stats').onclick=()=>{show('Estatísticas da partida');body.className='';updateStats();body.innerHTML=$('statsRows').innerHTML;if(neon3Layout()&&!$('settingsPanel').hidden)action('Configurações',()=>$('neonSettingsBtn').click());};$('n2History').onclick=()=>{show('Histórico de gols');body.className='';body.innerHTML=$('events').innerHTML;};$('n2Teams').onclick=()=>{show('Equipes');body.className='';for(let i=0;i<2;i++){const row=document.createElement('div');row.className='n2-team';if(imgs[i])row.append(crestClone(imgs[i]));const label=document.createElement('strong');label.textContent=names[i];label.style.color=neonColor(i);row.append(label);body.append(row);}};document.addEventListener('keydown',e=>{if(e.key==='Escape'&&neon2Layout())close();});}
 
 // Default startup preset supplied by the user (V12.16.8).
 for(const [id,v] of Object.entries({"mode":"football","classicVisual":"neon2","neonTitle":"ARENA FUTEBOL","replayAdText":"ARENA FUTEBOL","neonColor0":"#008000","neonColor0Second":"#f4ffff","neonColor0Third":"#f4ffff","neonTricolor0":false,"neonColor1":"#ff0000","neonColor1Second":"#000000","neonColor1Third":"#f4ffff","neonTricolor1":false,"neonRotateColors":true,"neonPlayerModel":"sphere","neonCrestMode":"rolling","neonSphereQuality":"auto","neonSphereResidual":true,"neonSphereShadow":true,"neonSphereRoll":"100","neonDiscStyle":"core","neonTrailEnabled":false,"neonTrailLength":"1","sideGoalModel":"cable","arenaShape":"rect","fieldProportion":"auto","goalWidth":"150","playerSize":"36","ballSize":"20","classicTeamSize":"1","classicGoals":"2","classicObstacles":"0","rotateArena":false,"rotateExtra":false,"rotationSpeed":"6","teamSize":"3","matchKeepers":true,"matchKeeperSpeed":"300","matchKeeperSize":"38","grassPattern":"random","grassPalette":"random","grassContrast":"medium","grassTexture":"real","grassWeighted":true,"fieldMarkColor":"white","fieldMarkWidth":"2","fieldSideNeon":false,"totoFormation":"11","totoBall":"36","totoPlayer":"26","totoBoost":"1.8","totoCount":"3","totoSpeed":"1","totoVariation":"35","ownEnabled":true,"strictOwn":false,"extra":false,"extraDuration":"30","penEnabled":false,"penWidth":"240","penBall":"20","keeperSpeed":"216","team0":"TM1","team1":"TM2","profile":"custom","friction":"15","mass":"25","curve":"60","elastic":"90","kickPower":"115","netElastic":"20","netFlex":"2.5","air":true,"airChance":"45","keeperBoost":"3","ai":"1","avoidOwn":true,"defensiveCoverage":false,"reactKeeper":true,"keeperAreaClear":true,"attributes":true,"fatigue":false,"freeSprint":true,"directional":false,"cooldown":false,"coordinated":true,"environment":"original","replayEnabled":true,"replayProfile":"custom","replayOrder":"normal,suspended,frontgoal,crane,shooter,keeper,opposite,ball","normalReplay":true,"suspendedReplay":false,"frontGoalReplay":true,"craneReplay":true,"shooterReplay":true,"keeperGoalReplay":false,"oppositeKeeperReplay":false,"ballReplay":false,"craneStyle":"netcam","suspendedHeight":"3","camera":true,"footballSprint":false,"sound":true,"volume":"45","voice":true,"audioVoice":"100","audioCrowd":"25","audioBounce":"65","audioWhistle":"35","audioFx":"65","audioDuckAmount":"50","audioDuck":true,"audioDynamicCrowd":true,"audioImpactDynamic":true,"foulsEnabled":true,"matchFoulsPenalty":true,"foulStrictness":"3","foulCamera":false,"asMode":"off","asSound":true,"asAudioVoice":false,"asAudioCrowd":false,"asAudioBounce":false,"asAudioWhistle":false,"asAudioFx":true,"asAdaptive":true,"asView":"interface","asPreset":"custom","asRatio":"original","asResolution":"720","asFPS":"30","asQuality":"balanced","asBitrate":"8","asCodec":"mp4"})){const el=$(id);if(el)el[typeof v==='boolean'?'checked':'value']=v;}

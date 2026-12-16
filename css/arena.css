@@ -358,3 +358,10 @@ body.neon.neon3 .n3-tactic-row{display:flex;justify-content:space-between;gap:12
 body.neon.neon3 .arena-viewport{background:radial-gradient(ellipse at 50% 55%,#0a2229,#030c12 73%)}
 body.neon.neon3 #neonHead{box-shadow:0 5px 22px #000a,inset 0 -1px 0 #53c9bd44}
 body.neon.neon3 #neonFoot{box-shadow:0 -4px 18px #000b,inset 0 1px 0 #63a9a744}
+
+/* V12.17.2 — five direct actions in Neon 3; no change to Neon 2. */
+body.neon.neon3 #n2Nav #n3Tactics,body.neon.neon3 #n2Nav #n2Teams{display:none!important}
+body.neon.neon3 #n2Nav #n3Reset{display:flex!important;order:2}
+body.neon.neon3 #n2Nav #n2Settings{display:flex!important;order:5;transform:none;width:100%;height:clamp(55px,8.2vh,86px);border-radius:15px;padding:4px 2px}
+body.neon.neon3 #n2Nav #n2Settings svg{transform:none;width:clamp(22px,4.6vw,35px);height:clamp(22px,4.6vw,35px)}
+@media(orientation:landscape) and (max-height:520px){body.neon.neon3 #n2Nav #n2Settings{height:35px;flex-direction:row}body.neon.neon3 #n2Nav #n2Settings svg{width:18px;height:18px}}
