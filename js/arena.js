@@ -54,6 +54,8 @@ function n3View(verts=n2Vertices(rectangular(),customArena()),gs=goals()){
  const k=Math.max(.01,Math.min((c.width*aspect-10)/(2*Math.max(1,X)),(c.height-10)/(2*Math.max(1,Y))));
  const tilt=n3Setting('n3Perspective'),point=(x,y,z=0)=>{const q=n3PerspectivePoint(cx+k/aspect*((x-cx)*Math.cos(turn)-(y-cy)*Math.sin(turn)),cy+k*((x-cx)*Math.sin(turn)+(y-cy)*Math.cos(turn)),c.width,c.height,tilt);return {x:q.x,y:q.y-z*k*q.k*Math.sin(tilt*Math.PI*.38),k:q.k*k};};return {aspect,turn,k,tilt,point};
 }
+// Fixed supporter sectors: home and away do not exchange seats at halftime.
+function n3CrowdTeam(x,y){return x<0?0:1;}
 function n3Stadium(verts,gs){
  const rect=rectangular(),angle=arenaRotation(),pal=stadiumCrowdPalettes(),rel=gs.map(h=>({angle:h.angle-angle,L:goalLine(h),owner:h.owner})),key=JSON.stringify([verts,pal,rel.map(h=>[Math.round(h.angle*1000),h.L,h.owner]),half,opt.netFlex]);
  let cache=n3Stadium.cache;
@@ -66,7 +68,7 @@ function n3Stadium(verts,gs){
   fill(outer,'#02080d');stroke(outer,'#314e5b',2);
   fill(ring(.91),'#12212c');fill(ring(.79),'#060c14');fill(ring(.66),'#25333c');fill(ring(.56),'#07151d');fill(ring(.47),'#172c35');fill(ring(.36),'#0a2025');fill(ring(.22),'#081216');
   const clear=(x,y,pad=0)=>!rel.some(h=>{const co=Math.cos(h.angle),si=Math.sin(h.angle),v=x*co+y*si,u=-x*si+y*co;return v>h.L-5&&v<h.L+82+24*Math.max(0,(opt.netFlex??1)-1)+pad&&Math.abs(u)<half+12+pad;});
-  const fan=(x,y,i,row,k)=>{const team=stadiumCrowdHash(i,row,k+20)>.47?0:1,col=stadiumCrowdColor(pal[team],i,row,k),size=2.8+stadiumCrowdHash(i,row,k+9)*.8;fans.push({x,y,team,col,size,row,phase:stadiumCrowdHash(i,row,k+77)*Math.PI*2,flag:k%17===5&&row%2===0,skin:stadiumCrowdHash(i+9,row,k)>.5?'#c19775':'#74513f'});};
+  const fan=(x,y,i,row,k)=>{const team=n3CrowdTeam(x,y),col=stadiumCrowdColor(pal[team],i,row,k),size=2.8+stadiumCrowdHash(i,row,k+9)*.8;fans.push({x,y,team,col,size,row,phase:stadiumCrowdHash(i,row,k+77)*Math.PI*2,flag:k%17===5&&row%2===0,skin:stadiumCrowdHash(i+9,row,k)>.5?'#c19775':'#74513f'});};
   for(let row=0;row<7;row++){
    const ringPts=ring(.43+row*.084);
    for(let i=0;i<ringPts.length;i++){
@@ -117,34 +119,58 @@ function n3Crowd(v,a){
  }
  g.restore();
 }
+// Stable frame anchored to the projected grass, with bounded vertical lift only.
+function n3GoalHeightScale(v,h,L,D,H){
+ const f=world(0,L,h),b=world(0,L+D,h),F=v.point(f.x,f.y),B=v.point(b.x,b.y),T=v.point(f.x,f.y,H),U=v.point(b.x,b.y,H);
+ const lift=Math.max(F.y-T.y,B.y-U.y,0),depth=Math.hypot((B.x-F.x)*v.aspect,B.y-F.y),room=Math.max(0,Math.min(F.y,B.y)-14);
+ if(lift<1e-6)return 1;
+ return Math.min(1,depth*.76/lift,room/lift);
+}
 function n3Goal3D(v,h,imp,front=false){
- const L=goalLine(h),w=half,D=72,H=Math.max(72,Number($('ballSize').value)+8),now=replayDrawTime??performance.now(),age=imp?Math.max(0,(now-imp.at)/1000):9,dur=(imp?.duration||2000)/1000,amp=imp&&age<dur?(imp.strength||0)*Math.exp(-age*2)*Math.sin(age*13):0,hit=clip(imp?.u||0,-w,w),col=neonBlend(neonColor(h.owner===1?1:0),'#ffffff',.30),mesh=neonBlend(col,'#ffffff',.40)+'a0';
- const P=(u,t,z)=>{const spread=Math.exp(-((u-hit)**2)/Math.max(1,w*w*1.4)),def=amp*(1-(u/w)**2)*t*spread,side=imp?.surface==='side'?Math.sign(hit||1)*amp*Math.pow(Math.abs(u)/w,4)*Math.sin(Math.PI*t)*spread*.85:0,p=world(u+side,L+D*t+def,h);return v.point(p.x,p.y,z);};
+ const L=goalLine(h),w=half,D=72,H=Math.max(72,Number($('ballSize').value)+8),now=replayDrawTime??performance.now(),age=imp?Math.max(0,(now-imp.at)/1000):9,dur=(imp?.duration||2000)/1000,amp=imp&&age<dur?(imp.strength||0)*Math.exp(-age*2)*Math.sin(age*13):0,hit=clip(imp?.u||0,-w,w),col=neonBlend(neonColor(h.owner===1?1:0),'#ffffff',.30),mesh=neonBlend(col,'#ffffff',.40)+'a0',height=n3GoalHeightScale(v,h,L,D,H);
+ const P=(u,t,z,rigid=false)=>{
+  const spread=Math.exp(-((u-hit)**2)/Math.max(1,w*w*1.4)),interior=Math.max(0,1-(u/w)**2),def=rigid?0:amp*interior*t*spread,side=rigid||imp?.surface!=='side'?0:Math.sign(hit||1)*amp*Math.pow(Math.abs(u)/w,4)*Math.sin(Math.PI*t)*spread*.85;
+  const p=world(u+side,L+Math.max(0,D*t+def),h);return v.point(p.x,p.y,z*height*(1-.26*t));
+ };
  const line=(pts,c=mesh,width=.75,glow=0)=>n3Line(v,pts,c,width,glow);
  const trace=(fn,n=12,c=mesh,width=.75,glow=0)=>line(Array.from({length:n+1},(_,i)=>fn(i/n)),c,width,glow);
  const cols=Math.max(8,Math.ceil(w*2/10));
- if(!front){for(let j=0;j<=6;j++){const z=H*j/6;trace(t=>P(-w+2*w*t,1,z),cols);for(const u of [-w,w])trace(t=>P(u,t,z),8);}for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;line([P(u,1,0),P(u,1,H)]);}for(const u of [-w,w])for(let i=0;i<=7;i++)line([P(u,i/7,0),P(u,i/7,H)]);return;}
- for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;trace(t=>P(u,t,H));}for(let j=1;j<=8;j++)trace(t=>P(-w+2*w*t,j/8,H),cols);
- const glow=9*n3Setting('n3EdgeGlow'),width=Math.max(2,v.k*3);
- for(const u of [-w,w]){line([P(u,0,0),P(u,0,H)],col,width,glow);line([P(u,0,H),P(u,1,H)],col,width*.65,glow);}
- line([P(-w,1,H),P(w,1,H)],col,width*.65,glow);line([P(-w,0,H),P(w,0,H)],'#f5fff5',width,glow);
+ if(!front){
+  for(let j=0;j<=6;j++){const z=H*j/6;trace(t=>P(-w+2*w*t,1,z),cols);for(const u of [-w,w])trace(t=>P(u,t,z),8);}
+  for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;line([P(u,1,0),P(u,1,H)]);}
+  for(const u of [-w,w])for(let i=0;i<=7;i++)line([P(u,i/7,0),P(u,i/7,H)]);
+  return;
+ }
+ for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;trace(t=>P(u,t,H));}
+ for(let j=1;j<=8;j++)trace(t=>P(-w+2*w*t,j/8,H),cols);
+ const glow=9*n3Setting('n3EdgeGlow'),f=world(0,L,h),width=Math.max(1.8,v.point(f.x,f.y).k*3);
+ for(const u of [-w,w]){line([P(u,0,0,true),P(u,0,H,true)],col,width,glow);line([P(u,0,H,true),P(u,1,H,true)],col,width*.65,glow);line([P(u,1,0,true),P(u,1,H,true)],col,width*.60,glow);}
+ line([P(-w,1,H,true),P(w,1,H,true)],col,width*.65,glow);line([P(-w,0,H,true),P(w,0,H,true)],'#f5fff5',width,glow);
+}
+function n3Shadow(v,p){
+ const q=v.point(p.x,p.y),px=v.point(p.x+p.rad,p.y),py=v.point(p.x,p.y+p.rad),mx=v.point(p.x-p.rad,p.y),my=v.point(p.x,p.y-p.rad);
+ const dx=(px.x-mx.x)*v.aspect/2,dy=(px.y-mx.y)/2,ex=(py.x-my.x)*v.aspect/2,ey=(py.y-my.y)/2;
+ const rx=Math.max(1,Math.hypot(dx,ex)),ry=Math.max(.7,Math.hypot(dy,ey)*(1-.58*v.tilt)),z=p.i===2?(p.z||0):0,depth=clip(q.y/c.height,0,1);
+ return {x:q.x*v.aspect+rx*(.12+.10*v.tilt),y:q.y+ry*(.12+.18*v.tilt)+z*q.k*.09,rx:rx*(1+z*.002),ry:ry*(1+z*.002),alpha:(.39-.09*z/Math.max(1,z+50))*(.94+depth*.06)};
 }
 function n3Actor(v,p){
- const z=p.i===2?(p.z||0):0,ground=v.point(p.x,p.y),center=v.point(p.x,p.y,p.rad+z),r=Math.max(1,p.rad*center.k);
- g.save();g.scale(1/v.aspect,1);const x=center.x*v.aspect,y=center.y,gx=ground.x*v.aspect,gy=ground.y;
- g.fillStyle='rgba(0,0,0,.38)';g.beginPath();g.ellipse(gx+r*.25,gy+r*.25,r*.95,r*(.85-.42*v.tilt),0,0,Math.PI*2);g.fill();
- if(p.i===2){const cv=renderBallSurface(p);g.drawImage(cv,x-r,y-r,2*r,2*r);}else{
-  const col=neonColor(p.i);g.save();g.strokeStyle=neonBlend(col,'#ffffff',.2);g.shadowColor=col;g.shadowBlur=10;g.lineWidth=2;g.beginPath();g.ellipse(gx,gy+r*.2,r*1.07,r*(.9-.43*v.tilt),0,0,Math.PI*2);g.stroke();g.restore();
-  drawPlayerSphere(g,p,x,y,r,replayDrawTime??performance.now(),imgs[p.i],null,false,false);
- }
+ const z=p.i===2?(p.z||0):0,center=v.point(p.x,p.y,p.rad+z),r=Math.max(1,p.rad*center.k),sh=n3Shadow(v,p);
+ g.save();g.scale(1/v.aspect,1);
+ g.save();g.translate(sh.x,sh.y);g.scale(sh.rx,sh.ry);const shade=g.createRadialGradient(0,0,.08,0,0,1.25);shade.addColorStop(0,'rgba(0,0,0,'+sh.alpha+')');shade.addColorStop(.57,'rgba(0,0,0,'+(sh.alpha*.7)+')');shade.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=shade;g.beginPath();g.arc(0,0,1.25,0,Math.PI*2);g.fill();g.restore();
+ const x=center.x*v.aspect,y=center.y;
+ if(p.i===2){const cv=renderBallSurface(p);g.drawImage(cv,x-r,y-r,2*r,2*r);}else drawPlayerSphere(g,p,x,y,r,replayDrawTime??performance.now(),imgs[p.i],null,false,false);
  g.restore();
 }
 function n3DrawDepth(v,gs,a){
  n3Crowd(v,a);
- for(const h of gs)n3Goal3D(v,h,goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h)));
- const actors=[...balls,...(goalAnim?[goalAnim.obj]:[])].sort((a,b)=>v.point(a.x,a.y).y-v.point(b.x,b.y).y);
- for(const p of actors)n3Actor(v,p);
- for(const h of gs)n3Goal3D(v,h,goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h)),true);
+ const actors=[...balls,...(goalAnim?[goalAnim.obj]:[])].sort((a,b)=>v.point(a.x,a.y).y-v.point(b.x,b.y).y),drawn=new Set(),near=[];
+ for(const h of gs){const L=goalLine(h),f=world(0,L,h),b=world(0,L+72,h),imp=goalWaves.slice().reverse().find(k=>k.index===gs.indexOf(h));n3Goal3D(v,h,imp);
+  // A far goal belongs behind the field players, but its own ball remains under the net.
+  if(v.point(b.x,b.y).y<v.point(f.x,f.y).y-1){for(const p of actors){const q=local(p,h);if(!drawn.has(p)&&q.v>=L&&q.v<=L+72+p.rad&&Math.abs(q.u)<=half+p.rad){n3Actor(v,p);drawn.add(p);}}n3Goal3D(v,h,imp,true);}
+  else near.push({h,imp});
+ }
+ for(const p of actors)if(!drawn.has(p))n3Actor(v,p);
+ for(const {h,imp} of near)n3Goal3D(v,h,imp,true);
 }
 
 function drawNeon3Scene(){
@@ -637,13 +663,25 @@ function beginSetPiece(now,offender,victim,point,goal,penalty){
  $('notice').textContent=(penalty?'PÊNALTI! ':'FALTA! ')+names[A.team];
  ArenaAudio.boundary('foulMarked');
 }
+// Use the tip of the D for gameplay, retaining the official painted mark.
+function refereePenaltySpot(h,area,shooter,b){
+ let v=area.front-Math.max(30,shooter.rad+b.rad);
+ if(rectangular()&&neon2Layout()){
+  const gw=Math.max(22,half)*2,small=clip(gw*.46,28,RX*.18),sh=Math.min(RY-8,gw/2+clip(gw*.24,10,RY*.12)),depth=clip(small*2.55,small+26,RX*.34),bh=Math.min(RY-6,sh+clip(gw*.34,16,RY*.18)),sd=clip(depth*.72,small+8,depth-8),arc=Math.max(depth-sd+8,clip(bh*.64,24,Math.min(RY*.34,depth*1.08)));
+  v=area.L-sd-arc;
+ }
+ // Extreme sizes/custom polygons: choose the farthest valid position near the desired point, with run-up room.
+ const run=shooter.rad+b.rad+5+Math.min(42,shooter.rad+15);
+ for(let i=0;i<=Math.ceil(area.L*2);i+=2){for(const k of i?[v+i,v-i]:[v]){if(k>=area.spot)continue;const p=world(0,k,h),q=world(0,k-run,h);if(refereeFieldPoint(p.x,p.y,b.rad+5)&&refereeFieldPoint(q.x,q.y,shooter.rad+2))return p;}}
+ return world(0,area.spot,h);
+}
 function refereePlace(A){
  const h=A.goal,area=refereeArea(h),b=A.ball;
  const attack=balls.filter(p=>p.i===A.team&&!p.keeper),defense=balls.filter(p=>p.i===1-A.team&&!p.keeper);
  const shooter=attack.find(p=>p.uid===A.victim)||attack[0];if(!shooter)return false;
  const keeper=balls.find(p=>p.i===1-A.team&&p.keeper)||(A.penalty?defense[0]:null);
  A.shooter=shooter;A.keeper=keeper;
- let spot=A.penalty?world(0,area.spot,h):{...A.point};
+ let spot=A.penalty?refereePenaltySpot(h,area,shooter,b):{...A.point};
  if(!refereeFieldPoint(spot.x,spot.y,b.rad+5)){
    for(let k=0;k<30&&!refereeFieldPoint(spot.x,spot.y,b.rad+5);k++){spot.x=cx+(spot.x-cx)*.9;spot.y=cy+(spot.y-cy)*.9;}
  }
@@ -944,17 +982,18 @@ function tickPenWait(now){if(stage!=='penWait'||!penStartAt)return;if(now>=penSt
 // V12.9 — common penalty stadium; all cameras use the same real pitch and shot states.
 function penaltyGeometry(w){
  w=Math.max(40,Number(w)||160);const br=Number($('penBall').value)/2;
- const dist=clip(w*1.12,150,260),L=Math.max(190,dist*.9+28),spot=L-dist;
+ const dist=clip(w*1.12,150,260),L=Math.max(190,dist*.9+28),markSpot=L-dist;
+ const arcRadius=Math.max(dist*.46,dist*.24+10),spot=markSpot-arcRadius;
  const approach=spot-Math.max(86,r+br+46),front=approach-Math.max(52,r+15);
  const smallHalf=w/2+Math.max(12,w*.12),bigHalf=smallHalf+Math.max(20,w*.20);
  const width=Math.max(185,bigHalf+25),smallDepth=dist*.40,bigDepth=dist*1.24;
- const arcRadius=Math.max(dist*.46,bigDepth-dist+10),verts=[[-width,front],[width,front],[width,L],[-width,L]];
- return {shape:'stadium',originShape:$('arenaShape').value,verts,L,front,spot,approach,width,depth:Math.max(L,-front),goalWidth:w,smallHalf,bigHalf,smallDepth,bigDepth,arcRadius};
+ const verts=[[-width,front],[width,front],[width,L],[-width,L]];
+ return {shape:'stadium',originShape:$('arenaShape').value,verts,L,front,spot,markSpot,approach,width,depth:Math.max(L,-front),goalWidth:w,smallHalf,bigHalf,smallDepth,bigDepth,arcRadius};
 }
 function penaltyVerts(p){return p.geometry?.verts||n2Vertices(false,false);}
 function penaltyPath(p){g.beginPath();if(!p.geometry?.verts){g.arc(cx,cy,R,0,2*Math.PI);return;}p.geometry.verts.forEach(([x,y],i)=>i?g.lineTo(cx+x,cy+y):g.moveTo(cx+x,cy+y));g.closePath();}
 function penaltyOutside(p,b){const vs=p.geometry?.verts;if(!vs)return Math.hypot(b.x-cx,b.y-cy)>R-b.rad;const x=b.x-cx,y=b.y-cy;let area=0;for(let i=0;i<vs.length;i++){const a=vs[i],q=vs[(i+1)%vs.length];area+=a[0]*q[1]-a[1]*q[0];}const sign=Math.sign(area)||1;for(let i=0;i<vs.length;i++){const a=vs[i],q=vs[(i+1)%vs.length],dx=q[0]-a[0],dy=q[1]-a[1],len=Math.hypot(dx,dy);if(len>1e-6&&sign*(dx*(y-a[1])-dy*(x-a[0]))/len<b.rad)return true;}return false;}
-function penaltyMarkings(p){const geo=p.geometry||penaltyGeometry(p.w),L=p.L-cy,spot=(p.spotY??cy+geo.spot)-cy,lines=[],dots=[[0,spot,3]];const chain=pts=>{for(let i=1;i<pts.length;i++)lines.push([pts[i-1],pts[i]]);};
+function penaltyMarkings(p){const geo=p.geometry||penaltyGeometry(p.w),L=p.L-cy,spot=geo.markSpot??((p.spotY??cy+geo.spot)-cy),lines=[],dots=[[0,spot,3]];const chain=pts=>{for(let i=1;i<pts.length;i++)lines.push([pts[i-1],pts[i]]);};
  const sh=geo.smallHalf,bh=geo.bigHalf,sd=geo.smallDepth,bd=geo.bigDepth,edge=L-bd;
  chain([[-sh,L],[-sh,L-sd],[sh,L-sd],[sh,L]]);chain([[-bh,L],[-bh,edge],[bh,edge],[bh,L]]);
  const rad=geo.arcRadius,a=Math.asin(clip((spot-edge)/rad,0,1));chain(Array.from({length:65},(_,i)=>{const t=Math.PI+a+(Math.PI-2*a)*i/64;return [rad*Math.cos(t),spot+rad*Math.sin(t)];}));return {lines,dots};}
@@ -1027,7 +1066,7 @@ function penTick(now,dt){
     let d=Math.hypot(b.x-cx,b.y-cy),inMouth=b.y>cy&&Math.abs(b.x-cx)<=p.w/2+b.rad+2;
     if(penaltyOutside(p,b)&&!inMouth&&!postHit){penMiss(p.hitKeeper?'DEFENDEU!':'PARA FORA!',now);return}
     if(p.reboundUntil!==null&&p.flightTime>=p.reboundUntil){penMiss(p.hitKeeper?'DEFENDEU!':'NA TRAVE — sem gol',now);return}
-    if(p.reboundUntil===null&&p.flightTime>=2.35){penMiss('Cobrança perdida',now);return}
+    if(p.reboundUntil===null&&p.flightTime>=Math.max(2.35,(p.L-p.spotY)/150)){penMiss('Cobrança perdida',now);return}
   }
 }
 // Rede: colisão amortecida após a validação do gol, sem alterar o resultado.
