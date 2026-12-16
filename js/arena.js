@@ -85,6 +85,18 @@ function goalBarOverlap(b,h,w,L,D=72){
 }
 function drawOverheadBar(h,w,L){const a=world(-w,L,h),b=world(w,L,h);g.save();g.globalAlpha=1;g.shadowBlur=0;g.lineCap='round';g.strokeStyle='#eaf5ed';g.lineWidth=4;g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke();g.strokeStyle='#ffffff';g.lineWidth=2;g.stroke();g.restore();}
 
+
+// V12.16.5: extend mowing coordinates onto the replay-only perimeter floor.
+function replayGrassExtent(bounds,goals,angle,flex=1){
+ const pad=Math.max(100,72+24*Math.max(0,flex-1)+18),extent=[bounds[0]-pad,bounds[1]-pad,bounds[2]+pad,bounds[3]+pad];
+ for(const h of goals){for(const [x,y] of goalTurfLocal(h,h.w,h.L,angle,72+24*Math.max(0,flex-1))){extent[0]=Math.min(extent[0],x);extent[1]=Math.min(extent[1],y);extent[2]=Math.max(extent[2],x);extent[3]=Math.max(extent[3],y);}}
+ return extent;
+}
+function projectReplayGrass(bounds,goals,angle,project,poly){
+ const t=grassCurrent(),extent=replayGrassExtent(bounds,goals,angle,opt.netFlex??1);
+ for(const {pts,col} of grassGeometry(bounds,t,extent).shapes)poly(pts.map(p=>project(...p)),col);
+}
+
 function initGrass(){for(const id of GRASS_CONTROLS)$(id).onchange=()=>{if($('settingsPanel').hidden)return;grassReset();draw();};grassStatus();}
 function drawGrassAnnouncement(now){if(!grassMatch||now>=grassAnnounceUntil||goalAnim||setPiece||finalCoast)return;const V=visibleArenaHeight(),y=cy+V/2-28,w=Math.min(c.width*.82,480);g.save();g.globalAlpha=Math.min(1,Math.max(0,(grassAnnounceUntil-now)/450));g.fillStyle='#06141be8';g.fillRect(cx-w/2,y-24,w,25);g.fillStyle='#ddfbe3';g.textAlign='center';g.textBaseline='middle';g.font='600 13px system-ui';g.fillText('GRAMADO · '+grassLabel(),cx,y-11,w-12);g.restore();}
 
@@ -1549,13 +1561,13 @@ function drawReplayCamera(fs,progress,mode,isPenalty=false){
    const sky=g.createLinearGradient(0,top,0,top+H);sky.addColorStop(0,'#020a17');sky.addColorStop(.55,'#0d263b');sky.addColorStop(1,'#061923');g.fillStyle=sky;g.fillRect(0,top,W,H);
    if(s.pen&&s.penSnapshot){drawPenaltyReplayStands(s,cam,screen,poly,focal,near,W,top,H,{hideRear:mode==='crane'});}else drawNeonReplayCrowd(s,verts,rot,cam,screen,poly,focal,near,W,top,H,cranePose?goal:null);
  }
- for(const h of s.goals)poly(goalApronQuad(h,h.w,h.L,opt.netFlex??1),neon?'#081a24':'#102920');
- g.save();if(poly(verts.map(p=>rot(...p)),grassColors(grassCurrent())[0])){g.clip();projectGrass(grassBounds(verts),rot,poly);if(!neon||(!neon2Layout()&&!s.pen&&football)){
+ // Perspective replays only: the floor continues behind the official boundaries.
+ projectReplayGrass(grassBounds(verts),s.goals,s.angle,rot,poly);
+ g.save();if(poly(verts.map(p=>rot(...p)),null)){g.clip();if(!neon||(!neon2Layout()&&!s.pen&&football)){
  const mark=(a,b)=>line(rot(...a),rot(...b),neon&&fieldMarkTeam()?arenaLineColor(.75):fieldWhite(),fieldMarkWidth());
  if(!s.pen){if(s.goals.length===1&&!rect)mark([-R,0],[R,0]);else mark([0,-360],[0,360]);for(let i=0;i<64;i++){let a=i*Math.PI/32,b=(i+1)*Math.PI/32,rr=rect?54:65;mark([rr*Math.cos(a),rr*Math.sin(a)],[rr*Math.cos(b),rr*Math.sin(b)]);}if(rect){for(const sign of [-1,1]){for(const [dep,hh] of [[84,110],[32,Math.min(100,half+13)]]){const x=sign*RX,X=x-sign*dep;mark([x,-hh],[X,-hh]);mark([X,-hh],[X,hh]);mark([X,hh],[x,hh]);}}}}
  }else if(neon2Layout()||s.pen)n2ReplayPitch(s,rect,verts,rot,poly,line); }g.restore();
- // Extend the same turf pattern under the net in all projected replay cameras.
- for(const h of s.goals)projectGoalTurf(grassBounds(verts),goalTurfLocal(h,h.w,h.L,s.angle),rot,poly);
+ // The extended turf already covers the net floor, without a separate dark apron.
  // V10.9 — a uniform perimeter material, including the goal-mouth marking.
  const homePalette=neon?neonPalette(0):null;
  const n2pal=neon2Layout()?n2Palette():null,n2phase=neon2Layout()?n2Phase():0;function perimeterSegment(p,q,sorted=true){if(!neon||!$('fieldSideNeon').checked||endEdge(p,q,s.goals)){line(p,q,fieldWhite(),fieldMarkWidth()+.5,sorted);return;}if(n2pal){const col=n2RailColor((p[0]+q[0])/2,(p[1]+q[1])/2,0,n2phase,n2pal);line(p,q,col+'30',12,sorted);line(p,q,col,6,sorted);line(p,q,neonBlend(col,'#ffffff',.35),2,sorted);}else{line(p,q,neon?arenaLineColor():'#a4f0b5',neon?5:2.3,sorted);if(neon)line(p,q,arenaLineColor(.32),1.5,sorted);}}
