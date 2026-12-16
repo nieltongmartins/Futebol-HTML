@@ -36,11 +36,6 @@ function n3GlowPath(path,col,strength,width=2,halo=true){
  if(strength>0&&halo){g.globalAlpha=.22*strength;g.strokeStyle=col;g.lineWidth=width+10*strength;g.shadowColor=col;g.shadowBlur=20*strength;path();g.stroke();g.globalAlpha=.55*strength;g.lineWidth=width+3.5*strength;g.shadowBlur=9*strength;path();g.stroke();}
  g.globalAlpha=1;g.shadowBlur=5*strength;g.shadowColor=col;g.strokeStyle=neonBlend('#f4fff5',col,.16*strength);g.lineWidth=width;path();g.stroke();g.restore();
 }
-function n3GoalGlow(h,L,w,front=false){
- const q=n3Setting('n3EdgeGlow'),color=neonBlend(neonColor(h.owner===1?1:0),'#ffffff',.28),pts=(front?[[-w,L],[w,L]]:[[-w,L],[-w,L+72],[w,L+72],[w,L]]).map(([u,v])=>world(u,v,h));
- n3GlowPath(()=>{g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y));},color,q,front?2.7:1.5);
-}
-
 function n3Ring(verts,depth,rect){
  if(!rect)return arenaStandRing(verts,depth*100);
  const [x0,y0,x1,y1]=grassBounds(verts),x=x1+depth*Math.max(126,n3NetClearance()+48),y=y1+depth*114,bevel=Math.min(21,depth*28);
@@ -96,8 +91,8 @@ function n3Stadium(verts,gs){
   // Inner dark barriers and cyan LED fixtures; goal mouths remain clear.
   const rail=ring(.25);for(let i=0;i<rail.length;i++){const a=rail[i],b=rail[(i+1)%rail.length],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/11));for(let k=0;k<n;k++){const p=[a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n],q=[a[0]+(b[0]-a[0])*(k+1)/n,a[1]+(b[1]-a[1])*(k+1)/n];if(!clear((p[0]+q[0])/2,(p[1]+q[1])/2,2))continue;ctx.lineWidth=3;ctx.strokeStyle='#314a56';ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.stroke();if(k%7===1){ctx.save();ctx.strokeStyle='#a7f5ff';ctx.lineWidth=2.3;ctx.shadowColor='#1bcfff';ctx.shadowBlur=12;ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.stroke();ctx.restore();}}}
   if(rect){const [a,b,d,e]=grassBounds(verts);for(const sign of [-1,1])for(const f of [-.48,.48]){const x=d*f,y=sign*(e+24);ctx.save();ctx.translate(x,y);ctx.rotate(sign<0?Math.PI:0);ctx.fillStyle='#08151d';ctx.fillRect(-27,-13,54,26);ctx.strokeStyle='#34515b';ctx.lineWidth=.8;ctx.strokeRect(-27,-13,54,26);ctx.strokeStyle=neonBlend(neonColor(sign<0?1:0),'#ffffff',.20);ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=9;ctx.lineWidth=3;for(const off of [-5,5]){ctx.beginPath();ctx.moveTo(off-3,9);ctx.lineTo(off+3,-9);ctx.stroke();}ctx.restore();}}
-  // LED lighting around each goal tunnel, tinted by the defending team.
-  for(const h of rel){ctx.save();ctx.rotate(h.angle-Math.PI/2);const color=h.owner===1?neonColor(1):neonColor(0),L=h.L;ctx.fillStyle='#07141d';ctx.fillRect(-half-12,L,half*2+24,86);ctx.strokeStyle=neonBlend(color,'#ffffff',.32);ctx.shadowColor=color;ctx.shadowBlur=13;ctx.lineWidth=2.4;for(const sign of [-1,1]){ctx.beginPath();ctx.moveTo(sign*(half+9),L+12);ctx.lineTo(sign*(half+9),L+60);ctx.stroke();}ctx.restore();}
+  // Keep the tunnel floor, but no LED rails beside the net that resemble supports.
+  for(const h of rel){ctx.save();ctx.rotate(h.angle-Math.PI/2);ctx.fillStyle='#07141d';ctx.fillRect(-half-12,h.L,half*2+24,86);ctx.restore();}
   cache=n3Stadium.cache={key,cv,ox,oy,fans};
  }
  g.save();g.translate(cx,cy);g.rotate(angle);g.drawImage(cache.cv,cache.ox,cache.oy,cache.cv.width/2,cache.cv.height/2);g.restore();
@@ -136,16 +131,17 @@ function n3Goal3D(v,h,imp,front=false){
  const trace=(fn,n=12,c=mesh,width=.75,glow=0)=>line(Array.from({length:n+1},(_,i)=>fn(i/n)),c,width,glow);
  const cols=Math.max(8,Math.ceil(w*2/10));
  if(!front){
-  for(let j=0;j<=6;j++){const z=H*j/6;trace(t=>P(-w+2*w*t,1,z),cols);for(const u of [-w,w])trace(t=>P(u,t,z),8);}
+  for(let j=0;j<=6;j++){const z=H*j/6;trace(t=>P(-w+2*w*t,1,z),cols);for(const u of [-w,w])trace(t=>P(u,t,z),8,mesh,.5);}
   for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;line([P(u,1,0),P(u,1,H)]);}
-  for(const u of [-w,w])for(let i=0;i<=7;i++)line([P(u,i/7,0),P(u,i/7,H)]);
+  for(const u of [-w,w])for(let i=0;i<=7;i++)line([P(u,i/7,0),P(u,i/7,H)],mesh,.5);
   return;
  }
- for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;trace(t=>P(u,t,H));}
+ for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;trace(t=>P(u,t,H),12,mesh,i===0||i===cols?.5:.75);}
  for(let j=1;j<=8;j++)trace(t=>P(-w+2*w*t,j/8,H),cols);
- const glow=9*n3Setting('n3EdgeGlow'),f=world(0,L,h),width=Math.max(1.8,v.point(f.x,f.y).k*3);
- for(const u of [-w,w]){line([P(u,0,0,true),P(u,0,H,true)],col,width,glow);line([P(u,0,H,true),P(u,1,H,true)],col,width*.65,glow);line([P(u,1,0,true),P(u,1,H,true)],col,width*.60,glow);}
- line([P(-w,1,H,true),P(w,1,H,true)],col,width*.65,glow);line([P(-w,0,H,true),P(w,0,H,true)],'#f5fff5',width,glow);
+ // Only the front posts and crossbar are rigid. All other edges are flexible net seams.
+ const glow=1.5*n3Setting('n3EdgeGlow'),f=world(0,L,h),width=Math.max(1.8,v.point(f.x,f.y).k*3),white='#ffffff';
+ for(const u of [-w,w])line([P(u,0,0,true),P(u,0,H,true)],white,width,glow);
+ line([P(-w,0,H,true),P(w,0,H,true)],white,width,glow);
 }
 function n3Shadow(v,p){
  const q=v.point(p.x,p.y),px=v.point(p.x+p.rad,p.y),py=v.point(p.x,p.y+p.rad),mx=v.point(p.x-p.rad,p.y),my=v.point(p.x,p.y-p.rad);
@@ -185,7 +181,7 @@ function drawNeon3Scene(){
  if(logo){g.save();path();g.clip();g.globalAlpha=.08;imageInside(logo,cx,cy,150);g.restore();}
  n3GlowPath(path,'#27ff62',n3Setting('n3EdgeGlow'),2.4);
  refereeMarkings();
- for(const h of gs){paintGoalTurf(h,half,goalLine(h));n3GoalGlow(h,goalLine(h),half);}
+ for(const h of gs)paintGoalTurf(h,half,goalLine(h));
  if(customArena()&&$('arenaShape').value==='obstacles'){for(const [x,y] of obstacles){circle(cx+x*Math.cos(a)-y*Math.sin(a),cy+x*Math.sin(a)+y*Math.cos(a),12);g.fillStyle='#58708a';g.fill();}}drawClassicObstacles();drawSprintIndicators();
  if(goalAnim&&goalBanner&&replayDrawTime==null&&(!replay||replay.start===null))neonFireworks(Math.max(0,(performance.now()-goalAnim.start)/1000),goalBanner.who);
  g.restore();n3Warp(n3Setting('n3Perspective'));n3DrawDepth(v,gs,a);
