@@ -347,3 +347,14 @@ body.neon.neon3 #n2Nav button:disabled{opacity:.45}
 body.neon.neon3 .n3-tactic-row{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #28515b;padding:8px;color:#d9f7f5;font-size:13px}
 @media(max-width:620px) and (orientation:portrait){body.neon.neon3 #neonHead{padding:10px 12px;gap:8px}body.neon.neon3 .neon-title strong{font-size:clamp(10px,3.1vw,17px);letter-spacing:.11em}body.neon.neon3 #neonFoot{min-height:62px}body.neon.neon3 #n2Nav{padding:0 3px}body.neon.neon3 .neon-side.a,body.neon.neon3 .neon-side.b{height:34px}}
 @media(orientation:landscape) and (max-height:520px){body.neon.neon3 #neonHead{padding:4px 14px;gap:7px}body.neon.neon3 #neonFoot{min-height:38px;padding:2px 0}body.neon.neon3 #n2Nav button{height:35px;gap:2px;flex-direction:row}body.neon.neon3 #n2Nav button svg{width:18px;height:18px}body.neon.neon3 #n2Nav #n2Play{width:34px;height:34px}body.neon.neon3 #n2Nav .n3-nav-label{font-size:9px}}
+
+/* V12.17.1: Neon 3 visual controls and restrained broadcast framing. */
+#n3VisualGroup[hidden]{display:none!important}
+#n3VisualGroup{border:1px solid #3b927d66;border-radius:10px;padding:10px;margin:12px 0;background:#0b242b}
+#n3VisualGroup legend{color:#a5f3cf;font-weight:700}
+#n3VisualGroup label{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;margin:10px 0}
+#n3VisualGroup output{color:#a5ffd0;font-variant-numeric:tabular-nums}
+#n3VisualGroup input[type=range]{grid-column:1/-1;width:100%;accent-color:#35ef87}
+body.neon.neon3 .arena-viewport{background:radial-gradient(ellipse at 50% 55%,#0a2229,#030c12 73%)}
+body.neon.neon3 #neonHead{box-shadow:0 5px 22px #000a,inset 0 -1px 0 #53c9bd44}
+body.neon.neon3 #neonFoot{box-shadow:0 -4px 18px #000b,inset 0 1px 0 #63a9a744}
