@@ -718,13 +718,25 @@ function refereePlace(A){
  A.positions=[...targets].map(([p,q])=>({p,x:p.x,y:p.y,toX:q.x,toY:q.y}));
  return true;
 }
+// Penalties awarded during play: patrol the goal line continuously until the kick.
+function refereePenaltyKeeper(A,now){
+ const k=A.keeper;if(!A.penalty||!k)return;
+ const span=Math.max(0,half-k.rad-3),max=Math.max(0,Number($('matchKeeperSpeed').value)||0);
+ const t=Math.max(0,(now-A.keeperAt)/1000),phase=A.keeperDirection*t*max/Math.max(1,span);
+ const u=span*Math.sin(phase),v=goalLine(A.goal)-k.rad-2,q=world(u,v,A.goal),ox=k.x,oy=k.y;
+ k.x=q.x;k.y=q.y;k.z=k.vz=0;k.phase=phase;k.offset=u;k.target=u;k.reaction=0;
+ k.reactiveVelocity=span*Math.cos(phase)*A.keeperDirection*max/Math.max(1,span);
+ k.vx=-Math.sin(A.goal.angle)*k.reactiveVelocity;k.vy=Math.cos(A.goal.angle)*k.reactiveVelocity;
+ playerSphereAdvance(k,k.x-ox,k.y-oy,Math.max(.001,Math.min(.05,(now-(A.keeperLast??now))/1000)),0,0,false);A.keeperLast=now;
+}
 function refereeShoot(A,now){
  const b=A.ball,p=A.shooter,h=A.goal,area=refereeArea(h);
  const side=(Math.random()<.5?-1:1),target=world(side*(Math.max(0,half-b.rad-3))*(.35+Math.random()*.65)+(Math.random()-.5)*(A.penalty?12:32),area.L+b.rad*2,h);
  const dx=target.x-b.x,dy=target.y-b.y,d=Math.hypot(dx,dy)||1;
  const power=clip((A.penalty?820:730)*(opt.kickPower||1)*(.83+Math.random()*.33),420,1100);
  b.vx=dx/d*power;b.vy=dy/d*power;b.z=0;b.vz=opt.air&&Math.random()<(A.penalty?.24:.48)?130+Math.random()*120:0;b.forcedAir=b.vz>0;b.omega=(Math.random()-.5)*12;b.still=0;b.trap=null;b.trapCooldown=0;
- for(const q of balls){if(q===b)continue;q.sprinting=false;q.vx=q.vy=0;if(!q.keeper){const vx=b.x-q.x,vy=b.y-q.y,d=Math.hypot(vx,vy)||1;q.vx=vx/d*speed*.55;q.vy=vy/d*speed*.55;}else{q.phase=0;q.offset=0;q.reactiveVelocity=undefined;q.reaction=0;q.clearActive=false;q.clearReturning=false;q.clearDelay=0;}}
+ for(const q of balls){if(q===b)continue;q.sprinting=false;q.vx=q.vy=0;if(!q.keeper){const vx=b.x-q.x,vy=b.y-q.y,d=Math.hypot(vx,vy)||1;q.vx=vx/d*speed*.55;q.vy=vy/d*speed*.55;}else{if(!(A.penalty&&q===A.keeper)){q.phase=0;q.offset=0;q.reactiveVelocity=undefined;}q.reaction=0;q.clearActive=false;q.clearReturning=false;q.clearDelay=0;}}
+ if(A.penalty&&A.keeper){const k=A.keeper;if(k.keeper){k.target=k.offset;k.reaction=.19;}k.vx=-Math.sin(h.angle)*(k.reactiveVelocity||0);k.vy=Math.cos(h.angle)*(k.reactiveVelocity||0);}
  p.vx=A.dx*speed*.7;p.vy=A.dy*speed*.7;
  lastTouch=previousTouch=lastFieldTouch=null;lastFieldTouchByTeam=[null,null];shooter=null;if(stats){stats.last=stats.previous=null;}
  p.lastImpact=power;registerTouch(p);setPieceShot={team:A.team,uid:p.uid,penalty:A.penalty};setPiece=null;foulCooldown=now+6500;
@@ -739,9 +751,10 @@ function tickSetPiece(now){
  if(A.phase==='position'){
    const k=clip((now-A.at)/950,0,1),f=k*k*(3-2*k);
    for(const m of A.positions){const p=m.p,ox=p.x,oy=p.y;p.x=m.x+(m.toX-m.x)*f;p.y=m.y+(m.toY-m.y)*f;p.vx=p.vy=p.vz=p.z=0;if(p.i!==2)playerSphereAdvance(p,p.x-ox,p.y-oy,.016,0,0,false);}
-   if(k<1)return;A.phase='ready';A.at=now;A.whistleDone=false;ArenaAudio.boundary('foulResume',()=>{if(setPiece===A)A.whistleDone=true;},()=>{if(setPiece===A)A.whistleDone=true;});
+   if(k<1)return;A.phase='ready';A.at=now;A.keeperAt=now;A.keeperLast=now;A.keeperDirection=Math.random()<.5?-1:1;A.whistleDone=false;ArenaAudio.boundary('foulResume',()=>{if(setPiece===A)A.whistleDone=true;},()=>{if(setPiece===A)A.whistleDone=true;});
  }
- if(A.phase==='ready'){if(now-A.at<650||(!A.whistleDone&&now-A.at<3500))return;A.phase='run';A.at=now;frames=[];lastFrame=0;}
+ if(A.phase==='ready'||A.phase==='run')refereePenaltyKeeper(A,now);
+ if(A.phase==='ready'){if(now-A.at<(A.penalty?1200:650)||(!A.whistleDone&&now-A.at<3500))return;A.phase='run';A.at=now;frames=[];lastFrame=0;}
  if(A.phase==='run'){
    const k=clip((now-A.at)/420,0,1),p=A.shooter,ox=p.x,oy=p.y;
    p.x=A.runFrom.x+(A.runTo.x-A.runFrom.x)*k;p.y=A.runFrom.y+(A.runTo.y-A.runFrom.y)*k;playerSphereAdvance(p,p.x-ox,p.y-oy,.016,0,0,false);
