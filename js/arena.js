@@ -2386,7 +2386,9 @@ function syncN2HudRail(now){
  const colors=Array.from({length:25},(_,k)=>n2Hue(k/24+phase,0,pal));
  el.style.setProperty('--hud-rail','linear-gradient(90deg,'+colors.join(',')+')');
  el.style.setProperty('--hud-glow',colors[12]+'55');
- el.style.setProperty('--hud-edge',colors[i?24:0]);
+ el.style.setProperty('--hud-edge',pal[0]);
+ el.style.setProperty('--hud-edge-left',neonBlend(pal[0],colors[0],.25));
+ el.style.setProperty('--hud-edge-right',neonBlend(pal[0],colors[24],.25));
  }
 }
 function n2RailGradient(light=0){const pal=n2Palette(),phase=n2Phase(),gr=g.createConicGradient(0,cx,cy);for(let i=0;i<=120;i++)gr.addColorStop(i/120,n2Hue(4*i/120+phase,light,pal));return gr;}
