@@ -281,3 +281,9 @@ body.neon.neon2 .arena-viewport{contain:layout paint;overflow:hidden}
 body.neon .neon-side strong,body.neon .summary-team .name,#name0,#name1{color:#fff;text-shadow:0 1px 3px #000,0 0 4px #000}
 body.neon.neon2 .neon-side.a,body.neon.neon2 .neon-side.b{border-bottom:2px solid transparent;box-shadow:0 3px 9px var(--hud-glow,transparent),inset 0 0 7px #031015;background-image:var(--hud-rail,linear-gradient(#45616a,#45616a)),linear-gradient(150deg,#0b2b34,#041319 80%);background-size:100% 2px,100% 100%;background-position:bottom center,center;background-repeat:no-repeat;background-origin:border-box;}
 body.neon.neon2 .neon-side.a{border-left-color:var(--hud-edge,#45616a)}body.neon.neon2 .neon-side.b{border-right-color:var(--hud-edge,#45616a)}
+
+/* V12.16.10 — mirrored outer-edge accents, following the rounded card contour. */
+body.neon.neon2 .neon-side.a,body.neon.neon2 .neon-side.b{border:1px solid #426366;border-bottom:clamp(3px,.48vw,5px) solid var(--hud-edge,#45616a);background-image:var(--hud-rail,linear-gradient(#45616a,#45616a)),linear-gradient(150deg,#0b2b34,#041319 80%);background-size:100% 2px,100% 100%;background-position:bottom center,center;background-repeat:no-repeat;background-origin:border-box;box-shadow:0 3px 9px var(--hud-glow,transparent),inset 0 0 7px #031015;}
+body.neon.neon2 .neon-side.a{border-left:clamp(3px,.48vw,5px) solid var(--hud-edge,var(--n-a));border-right:1px solid #426366;}
+body.neon.neon2 .neon-side.b{border-right:clamp(3px,.48vw,5px) solid var(--hud-edge,var(--n-b));border-left:1px solid #426366;}
+body.neon.neon2 .neon-side strong{color:#fff;}
