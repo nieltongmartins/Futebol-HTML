@@ -2383,9 +2383,9 @@ function syncN2HudRail(now){
  for(let i=0;i<2;i++){
  const pal=n2Palette(i);
  const el=$('neonName'+i).closest('.neon-side');if(!el)continue;
- const colors=Array.from({length:9},(_,k)=>enabled?n2Hue((i? .5:0)+k/8+phase,0,pal):'#45616a');
+ const colors=Array.from({length:9},(_,k)=>enabled?n2Hue((i? .5:0)+k/8+phase,0,pal):neonColor(i));
  el.style.setProperty('--hud-rail','linear-gradient(90deg,'+colors.join(',')+')');
- el.style.setProperty('--hud-glow',enabled?colors[4]+'88':'transparent');
+ el.style.setProperty('--hud-glow',enabled?colors[4]+'88':colors[4]+'45');
  el.style.setProperty('--hud-edge',colors[i?8:0]);
  }
 }
