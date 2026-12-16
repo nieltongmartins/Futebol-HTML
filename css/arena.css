@@ -287,3 +287,8 @@ body.neon.neon2 .neon-side.a,body.neon.neon2 .neon-side.b{border:1px solid #4263
 body.neon.neon2 .neon-side.a{border-left:clamp(3px,.48vw,5px) solid var(--hud-edge,var(--n-a));border-right:1px solid #426366;}
 body.neon.neon2 .neon-side.b{border-right:clamp(3px,.48vw,5px) solid var(--hud-edge,var(--n-b));border-left:1px solid #426366;}
 body.neon.neon2 .neon-side strong{color:#fff;}
+
+/* V12.16.11: uninterrupted moving stripe on the lower and outer card edges. */
+body.neon.neon2 .neon-side.a,body.neon.neon2 .neon-side.b{border-bottom:clamp(3px,.48vw,5px) solid transparent;background-size:100% clamp(3px,.48vw,5px),100% 100%;background-origin:border-box;background-clip:border-box;}
+body.neon.neon2 .neon-side.a{border-left-color:var(--hud-edge,var(--n-a));}
+body.neon.neon2 .neon-side.b{border-right-color:var(--hud-edge,var(--n-b));}

@@ -2377,16 +2377,16 @@ function n2Phase(){return $('neonRotateColors').checked?((replayDrawTime??perfor
 function n2RailColor(x,y,light=0,phase=n2Phase(),pal=n2Palette()){return n2Hue((Math.atan2(y-cy,x-cx)/(Math.PI*2))*4+phase,light,pal);}
 let lastN2HudRail=-Infinity;
 function syncN2HudRail(now){
- if(!neon2Layout()||now-lastN2HudRail<80)return;
+ if(!neon2Layout()||now-lastN2HudRail<32)return;
  lastN2HudRail=now;
- const enabled=$('fieldSideNeon').checked,phase=n2Phase();
+ // HUD flow is independent of the pitch neon switch; positive phase moves colors left.
+ const phase=(now/4200)%1;
  for(let i=0;i<2;i++){
- const pal=n2Palette(i);
- const el=$('neonName'+i).closest('.neon-side');if(!el)continue;
- const colors=Array.from({length:9},(_,k)=>enabled?n2Hue((i? .5:0)+k/8+phase,0,pal):neonColor(i));
+ const pal=n2Palette(i),el=$('neonName'+i).closest('.neon-side');if(!el)continue;
+ const colors=Array.from({length:25},(_,k)=>n2Hue(k/24+phase,0,pal));
  el.style.setProperty('--hud-rail','linear-gradient(90deg,'+colors.join(',')+')');
- el.style.setProperty('--hud-glow',enabled?colors[4]+'88':colors[4]+'45');
- el.style.setProperty('--hud-edge',colors[i?8:0]);
+ el.style.setProperty('--hud-glow',colors[12]+'55');
+ el.style.setProperty('--hud-edge',colors[i?24:0]);
  }
 }
 function n2RailGradient(light=0){const pal=n2Palette(),phase=n2Phase(),gr=g.createConicGradient(0,cx,cy);for(let i=0;i<=120;i++)gr.addColorStop(i/120,n2Hue(4*i/120+phase,light,pal));return gr;}
@@ -2400,7 +2400,7 @@ function n2Markings(rect,oneGoal,penalty=false){const lines=[],dots=[];const seg
  const span=rect?RY:R,rr=rect?Math.min(RX*.21,RY*.38):R*.24;
  if(!penalty){if(oneGoal&&!rect)seg([-R*1.2,0],[R*1.2,0]);else seg([0,-420],[0,420]);arc(0,0,rr,0,Math.PI*2,64);dots.push([0,0,3]);}
  if(rect){
-  const inset=3,goalHalf=Math.max(22,half),goalW=goalHalf*2;
+  const inset=0,goalHalf=Math.max(22,half),goalW=goalHalf*2;
   const smallDepth=clip(goalW*.46,28,RX*.18);
   const smallH=Math.min(RY-8,goalHalf+clip(goalW*.24,10,RY*.12));
   const boxDepth=clip(smallDepth*2.55,smallDepth+26,RX*.34);
@@ -2415,13 +2415,14 @@ function n2Markings(rect,oneGoal,penalty=false){const lines=[],dots=[];const seg
    arc(spot,0,arcRadius,sign>0?Math.PI-a:-a,sign>0?Math.PI+a:a,32);
    dots.push([spot,0,2.7]);
   }
-  const cr=RY*.065;for(const sx of [-1,1])for(const sy of [-1,1]){const x=sx*(RX-3),y=sy*(RY-3),a=sx===1?(sy===1?Math.PI:Math.PI/2):(sy===1?1.5*Math.PI:0);arc(x,y,cr,a,a+Math.PI/2,12);}
+  const cr=RY*.065;for(const sx of [-1,1])for(const sy of [-1,1]){const x=sx*RX,y=sy*RY,a=sx===1?(sy===1?Math.PI:Math.PI/2):(sy===1?1.5*Math.PI:0);arc(x,y,cr,a,a+Math.PI/2,12);}
  }
  return {lines,dots};}
 function n2Pitch(path,rect,custom,angle,oneGoal,penalty=false,penState=null){const verts=penState?penaltyVerts(penState):n2Vertices(rect,custom),spanX=Math.max(...verts.map(p=>Math.abs(p[0]))),spanY=Math.max(...verts.map(p=>Math.abs(p[1])));g.save();path();g.clip();g.translate(cx,cy);g.rotate(angle);paintGrass(grassBounds(verts));const art=penState?penaltyMarkings(penState):n2Markings(rect,oneGoal,penalty);g.strokeStyle=fieldMarkTeam()?neonFieldGradient(g,-spanX,0,spanX,0):fieldWhite();g.lineWidth=fieldMarkWidth();g.lineCap='round';g.lineJoin='round';g.beginPath();for(const [a,b] of art.lines){g.moveTo(...a);g.lineTo(...b);}g.stroke();g.fillStyle='#effff2';for(const [x,y,r] of art.dots){circle(x,y,r);g.fill();}g.restore();
- // Thin white inner contour separate from the colored exterior tube.
- g.save();g.translate(cx,cy);g.rotate(angle);g.beginPath();for(let i=0;i<verts.length;i++){const [x,y]=verts[i],k=.986;i?g.lineTo(x*k,y*k):g.moveTo(x*k,y*k);}g.closePath();g.strokeStyle=fieldWhite();g.lineWidth=fieldMarkWidth();g.lineJoin='round';g.stroke();g.restore();}
-function n2ReplayPitch(s,rect,verts,rot,poly,line){const art=s.pen&&s.penSnapshot?penaltyMarkings(s.penSnapshot):n2Markings(rect,s.goals.length===1,s.pen);for(const [a,b] of art.lines)line(rot(...a),rot(...b),fieldMarkTeam()&&!s.pen?arenaLineColor(.75):fieldWhite(),fieldMarkWidth(),false);for(const [x,y,r] of art.dots)poly(Array.from({length:16},(_,i)=>rot(x+r*Math.cos(i*Math.PI/8),y+r*Math.sin(i*Math.PI/8))),'#effff2');const inner=verts.map(([x,y])=>[x*.986,y*.986]);for(let i=0;i<inner.length;i++)line(rot(...inner[i]),rot(...inner[(i+1)%inner.length]),'#effff2',1.95,false);}
+ // Boundary is drawn once by drawSplitBorder, at the actual pitch perimeter.
+}
+function n2ReplayPitch(s,rect,verts,rot,poly,line){const art=s.pen&&s.penSnapshot?penaltyMarkings(s.penSnapshot):n2Markings(rect,s.goals.length===1,s.pen);for(const [a,b] of art.lines)line(rot(...a),rot(...b),fieldMarkTeam()&&!s.pen?arenaLineColor(.75):fieldWhite(),fieldMarkWidth(),false);for(const [x,y,r] of art.dots)poly(Array.from({length:16},(_,i)=>rot(x+r*Math.cos(i*Math.PI/8),y+r*Math.sin(i*Math.PI/8))),'#effff2');// Boundary is drawn once by the perspective perimeter pass.
+}
 
 // V12.13.1 — stadium tiers are outside the actual collision outline, not a filled rectangle.
 function arenaStandRing(verts,d){
