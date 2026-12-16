@@ -276,3 +276,8 @@ body.neon.neon2 #n2Drawer[hidden]{display:none!important}#n2Drawer h3{margin:0 0
 body:not(.studio-scrolled) #asOpen{display:none!important}
 body.neon:not(.neon2) .neon-side.a{border-bottom:2px solid var(--n-a)}body.neon:not(.neon2) .neon-side.b{border-bottom:2px solid var(--n-b)}
 body.neon.neon2 .arena-viewport{contain:layout paint;overflow:hidden}
+
+/* V12.16.6 — readable labels and synchronized Neon 2 accents */
+body.neon .neon-side strong,body.neon .summary-team .name,#name0,#name1{color:#fff;text-shadow:0 1px 3px #000,0 0 4px #000}
+body.neon.neon2 .neon-side.a,body.neon.neon2 .neon-side.b{border-bottom:2px solid transparent;box-shadow:0 3px 9px var(--hud-glow,transparent),inset 0 0 7px #031015;background-image:var(--hud-rail,linear-gradient(#45616a,#45616a)),linear-gradient(150deg,#0b2b34,#041319 80%);background-size:100% 2px,100% 100%;background-position:bottom center,center;background-repeat:no-repeat;background-origin:border-box;}
+body.neon.neon2 .neon-side.a{border-left-color:var(--hud-edge,#45616a)}body.neon.neon2 .neon-side.b{border-right-color:var(--hud-edge,#45616a)}
