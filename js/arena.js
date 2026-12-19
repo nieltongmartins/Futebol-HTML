@@ -2477,10 +2477,13 @@ function neonGoal(h,imp,overlay=false){
 let penaltyStadiumCache=null;
 function penaltyStadiumProjection(p,overhead,V){
  const geo=p.geometry,W=c.width,H=V,top=(c.height-H)/2,hw=geo.width,L=geo.L,F=geo.front,len=L-F;
- const span=Math.min(W,H*1.48),k0=span*.82/(2*hw),zScale=H*.38/260;
- if(overhead){const k=Math.min((W-12)/(2*(hw+180)),(H-12)/(len+422));const mid=top+H/2+(L+F+62)*k/2;return {W,H,top,span,project:(x,y,z=0)=>[W/2-x*k,mid-y*k],scale:()=>k};}
+ const span=Math.min(W,H*1.48),k0=span*.82/(2*hw),standZScale=H*.38/260;
+ if(overhead){const k=Math.min((W-12)/(2*(hw+180)),(H-12)/(len+422));const mid=top+H/2+(L+F+62)*k/2;const project=(x,y,z=0)=>[W/2-x*k,mid-y*k];return {W,H,top,span,project,projectPlay:project,scale:()=>k};}
  const k=y=>1/Math.max(.62,1.35-.35*(L-y)/len);
- return {W,H,top,span,project:(x,y,z=0)=>{const t=(L-y)/len,m=k(y);return [W/2-x*k0*m,top+H*(.43+.36*t*m)-z*zScale*m];},scale:y=>k0*k(y)};
+ const at=(x,y,z,zScale)=>{const t=(L-y)/len,m=k(y);return [W/2-x*k0*m,top+H*(.43+.36*t*m)-z*zScale*m];};
+ // Goal, net and actors share one world-unit scale: cropping the viewport
+ // must not flatten their vertical axis. Preserve the independent stadium scenery.
+ return {W,H,top,span,project:(x,y,z=0)=>at(x,y,z,standZScale),projectPlay:(x,y,z=0)=>at(x,y,z,k0),scale:y=>k0*k(y)};
 }
 // Four continuous stands, with chamfered corners, aisles, LED rails and two supporter colours.
 function penaltyStadiumRing(geo,d){const x=geo.width+d,a=geo.front-d,b=geo.L+d+62,cut=Math.min(42,18+d*.23);return [[-x+cut,a],[x-cut,a],[x,a+cut],[x,b-cut],[x-cut,b],[-x+cut,b],[-x,b-cut],[-x,a+cut]];}
@@ -2561,10 +2564,10 @@ function penaltyStadiumBackdrop(p,overhead,pr,cheer=null){
  refresh(cheer);return penaltyStadiumCache={key,layer,stands,pitch,front,refresh};
 }
 function drawPenaltyStadium(p,overhead=false,time=replayDrawTime??performance.now()){if(neon3Layout())document.body.classList.add('n3-projection');
- if(!p)return;const V=visibleArenaHeight(),pr=penaltyStadiumProjection(p,overhead,V),{project:P,scale,W,H,top}=pr;
+ if(!p)return;const V=visibleArenaHeight(),pr=penaltyStadiumProjection(p,overhead,V),{projectPlay:q,scale,W,H,top}=pr;
  const cheer=p.state==='net'&&Number.isFinite(p.netStart)&&time>=p.netStart?{who:p.team,age:(time-p.netStart)/1000}:null;const bg=penaltyStadiumBackdrop(p,overhead,pr,cheer);g.clearRect(0,0,c.width,c.height);g.save();g.beginPath();g.rect(0,top,W,H);g.clip();g.drawImage(bg.layer,0,0);g.drawImage(bg.stands,0,0);g.drawImage(bg.pitch,0,0);
  const L=p.L-cy,w=p.w/2,D=72,gh=Math.max(72,2*p.ball.rad+8),imp=p.netImpact,age=imp?Math.max(0,(time-imp.at)/1000):9,dur=(imp?.duration||1100)/1000,col=neonColor(1-p.team);
- const q=(x,y,z=0)=>P(x,y,z);const stroke=(a,b,color,width=1,glow=0)=>{g.save();g.strokeStyle=color;g.lineWidth=width;g.lineCap='round';if(glow){g.shadowColor=color;g.shadowBlur=glow;}g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();g.restore();};
+ const stroke=(a,b,color,width=1,glow=0)=>{g.save();g.strokeStyle=color;g.lineWidth=width;g.lineCap='round';if(glow){g.shadowColor=color;g.shadowBlur=glow;}g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();g.restore();};
  const mesh=(u,t,z)=>{let wave=0;if(imp&&age<dur){const d=u-(imp.x-cx);wave=imp.strength*1.5*Math.sin(Math.PI*age/dur)*Math.exp(-age*1.15-d*d/(w*w*1.5))*Math.sin(age*15-t*2-Math.abs(d)*.045);}const side=imp?.surface==='side'?1.1:.25,back=imp?.surface==='side'?.3:1;return q(u+Math.sign(u)*wave*side*Math.pow(Math.abs(u)/w,3)*Math.sin(Math.PI*t),L+D*t+wave*t*back,z+(imp?.surface==='roof'?wave*t*Math.pow(z/gh,3)*.6:0));};
  const strand=(fn,n=8)=>{g.beginPath();for(let i=0;i<=n;i++){const pt=fn(i/n);i?g.lineTo(...pt):g.moveTo(...pt);}g.stroke();};
  const net=()=>{g.save();g.strokeStyle='#c6f4eb9c';g.lineWidth=Math.max(.65,scale(L)*.8);const cols=Math.max(8,Math.round(p.w/12));if(overhead){for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;strand(t=>mesh(u,t,gh));}for(let j=0;j<=7;j++){const t=j/7;strand(u=>mesh(-w+2*w*u,t,gh),cols);}}else{for(let i=0;i<=cols;i++){const u=-w+2*w*i/cols;strand(t=>mesh(u,1,gh*t));strand(t=>mesh(u,t,gh));}for(let j=0;j<=8;j++){const z=gh*j/8;strand(u=>mesh(-w+2*w*u,1,z),cols);for(const s of [-1,1])strand(t=>mesh(s*w,t,z));}for(let j=0;j<=6;j++){const t=j/6;strand(u=>mesh(-w+2*w*u,t,gh),cols);}}g.restore();};
