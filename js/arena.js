@@ -1,7 +1,7 @@
 
 'use strict';
 // V12.12.1: initialize pass tracking before the first settings()/spawn().
-const narrationPasses=new WeakMap();
+const narrationPasses=new WeakMap(),clearanceNarrations=new WeakMap();
 
 // V12.17 — Neon 3: independent presentation, shared simulation coordinates.
 let n3PauseAt=0;
@@ -291,8 +291,8 @@ function drawGrassAnnouncement(now){if(!grassMatch||now>=grassAnnounceUntil||goa
 
 const $=id=>document.getElementById(id),c=$('field');let g=c.getContext('2d');g.imageSmoothingEnabled=true;try{g.imageSmoothingQuality='high';}catch(e){}const cx=c.width/2,cy=c.height/2,R=275;let r=23,half=34,postY=cy+Math.sqrt(R*R-half*half),bottom=postY+64,football=false,teamSize=1,shooter=null,lastTouch=null,previousTouch=null,lastFieldTouch=null,lastFieldTouchByTeam=[null,null];const colors=['#2478ee','#e94b51'],imgs=[null,null];let logo=null,balls=[],scores=[0,0],running=false,started=0,last=0,elapsed=0,halfDone=false,flashUntil=0,kickUntil=0;const speed=490, GOAL_ANIM_MS=2000, RESTART_MS=2000;let obstaclePhase=0;const OBSTACLE_RATE=1.35;let restartUntil=0,sidesSwapped=false,kickoff=null,firstHalfTeam=0,extraFirstTeam=0;const sideSign=i=>(i===1?1:-1)*(sidesSwapped?-1:1);let names=['Time Azul','Time Vermelho'];
 function matchBallRadius(){return Number($('ballSize').value)/2;}
-function neutralKick(b){setPieceShot=null;narrationPasses.delete(b);if(typeof stats!=="undefined"&&stats){stats.last=stats.previous=null;}b.z=0;b.vz=0;b.forcedAir=false;b.trap=null;b.trapCooldown=0;const a=Math.random()*Math.PI*2;b.vx=Math.cos(a)*speed*.55;b.vy=Math.sin(a)*speed*.55;b.still=0;shooter=null;lastTouch=previousTouch=lastFieldTouch=null;lastFieldTouchByTeam=[null,null];}
-function spawn(){setPieceShot=null;clearDefensiveCoverage();kickoff=null;if(typeof frames!=="undefined")frames=[];if(totoMode()){spawnToto();return}balls=[];const count=football?teamSize:($('classicTeamSize').value==='2'?2:1);const numsByCount={1:[9],2:[9,10],3:[9,10,7],7:[9,10,7,11,8,6,5]};const formations={1:[[0,0]],2:[[0,-56],[0,56]],3:[[0,-96],[0,0],[0,96]],7:[[-70,-138],[-70,0],[-70,138],[20,-180],[20,-60],[20,60],[20,180]]};for(let i=0;i<2;i++){for(let k=0;k<count;k++){let a=Math.random()*Math.PI*2;let x,y;if(football){const pos=(formations[count]||formations[1])[k]||[0,(k-(count-1)/2)*90];x=cx+sideSign(i)*(110+pos[0]);y=cy+(rectangular()?pos[1]/180*Math.min(180,RY-r-4):pos[1]);}else{x=cx+sideSign(i)*(count===1?85:110);y=cy+(count===1?(i?30:-40):(k-(count-1)/2)*115);}const ang=arenaRotation(),dx=x-cx,dy=y-cy;x=cx+dx*Math.cos(ang)-dy*Math.sin(ang);y=cy+dx*Math.sin(ang)+dy*Math.cos(ang);balls.push({x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,i,uid:i*20+k,number:(numsByCount[count]||numsByCount[1])[k]??(20+k),rad:r,mass:1});}}if(football){if($('matchKeepers').checked){for(const h of goals()){const k={i:h.owner,uid:60+h.owner,number:1,rad:Number($('matchKeeperSize').value)/2,mass:Infinity,keeper:true,phase:Math.random()*Math.PI*2,vx:0,vy:0};positionKeeper(k,0);balls.push(k);}}const ball={x:cx,y:cy,vx:0,vy:0,i:2,rad:matchBallRadius(),mass:ballMass(),angle:0,omega:0,still:0};balls.push(ball);neutralKick(ball);}shooter=null;lastTouch=previousTouch=lastFieldTouch=null;lastFieldTouchByTeam=[null,null];}
+function neutralKick(b){setPieceShot=null;narrationPasses.delete(b);clearanceNarrations.delete(b);if(typeof stats!=="undefined"&&stats){stats.last=stats.previous=null;}b.z=0;b.vz=0;b.forcedAir=false;b.trap=null;b.trapCooldown=0;const a=Math.random()*Math.PI*2;b.vx=Math.cos(a)*speed*.55;b.vy=Math.sin(a)*speed*.55;b.still=0;shooter=null;lastTouch=previousTouch=lastFieldTouch=null;lastFieldTouchByTeam=[null,null];}
+function spawn(){setPieceShot=null;clearDefensiveCoverage();kickoff=null;if(typeof frames!=="undefined")frames=[];if(totoMode()){spawnToto();return}balls=[];const count=football?teamSize:($('classicTeamSize').value==='2'?2:1);const numsByCount={1:[9],2:[9,10],3:[9,10,7],7:[9,10,7,11,8,6,5]};const formations={1:[[0,0]],2:[[0,-56],[0,56]],3:[[0,-96],[0,0],[0,96]],7:[[-70,-138],[-70,0],[-70,138],[20,-180],[20,-60],[20,60],[20,180]]};for(let i=0;i<2;i++){for(let k=0;k<count;k++){let a=Math.random()*Math.PI*2;let x,y;if(football){const pos=(formations[count]||formations[1])[k]||[0,(k-(count-1)/2)*90];x=cx+sideSign(i)*(110+pos[0]);y=cy+(rectangular()?pos[1]/180*Math.min(180,RY-r-4):pos[1]);}else{x=cx+sideSign(i)*(count===1?85:110);y=cy+(count===1?(i?30:-40):(k-(count-1)/2)*115);}const ang=arenaRotation(),dx=x-cx,dy=y-cy;x=cx+dx*Math.cos(ang)-dy*Math.sin(ang);y=cy+dx*Math.sin(ang)+dy*Math.cos(ang);balls.push({x,y,vx:Math.cos(a)*speed*(football?1:.65),vy:Math.sin(a)*speed*(football?1:.65),i,uid:i*20+k,number:(numsByCount[count]||numsByCount[1])[k]??(20+k),rad:r,mass:1});}}if(football){if($('matchKeepers').checked){for(const h of goals()){const k={i:h.owner,uid:60+h.owner,number:1,rad:Number($('matchKeeperSize').value)/2,mass:Infinity,keeper:true,phase:Math.random()*Math.PI*2,vx:0,vy:0};positionKeeper(k,0);balls.push(k);}}const ball={x:cx,y:cy,vx:0,vy:0,i:2,rad:matchBallRadius(),mass:ballMass(),angle:0,omega:0,still:0};balls.push(ball);neutralKick(ball);}shooter=null;lastTouch=previousTouch=lastFieldTouch=null;lastFieldTouchByTeam=[null,null];}
 function updateScore(){scores.forEach((s,i)=>{$('score'+i).textContent=s;let el=$('summaryScore'+i);if(el)el.textContent=s;})}
 function reset(){$('events').innerHTML='<div class="empty">Nenhum gol registrado.</div>';running=false;elapsed=0;halfDone=false;flashUntil=0;kickUntil=0;scores=[0,0];spawn();updateScore();$('phase').textContent='PRÉ-JOGO';$('clock').textContent='00:00';$('bar').style.width='0%';setRing(0);$('notice').textContent='Tudo pronto para começar';$('start').disabled=false;$('goalWidth').disabled=false;$('playerSize').disabled=false;$('mode').disabled=false;$('teamSize').disabled=!football;closeSummaryModal();draw()}
 $('reset').onclick=reset;$('start').onclick=()=>{reset();running=true;started=performance.now();last=started;$('start').disabled=true;$('goalWidth').disabled=true;$('playerSize').disabled=true;$('mode').disabled=true;$('teamSize').disabled=true;$('notice').textContent='Bola em jogo!'};
@@ -471,7 +471,7 @@ function keeperMoveToward(k,p,dt,max){
  const dx=p.x-k.x,dy=p.y-k.y,d=Math.hypot(dx,dy),step=Math.min(d,max*dt),f=d>1e-8?step/d:0;
  k.x+=dx*f;k.y+=dy*f;k.vx=dt>0?dx*f/dt:0;k.vy=dt>0?dy*f/dt:0;return d-step;
 }
-function keeperClearBall(k,b,h){
+function keeperClearBall(k,b,h){clearanceNarrations.delete(b);
  const u=clip(-local(b,h).u*.35+(Math.random()-.5)*35,-65,65),aim=world(u,goalLine(h)-230,h);
  const dx=aim.x-b.x,dy=aim.y-b.y,d=Math.hypot(dx,dy)||1,power=clip(440*(opt.kickPower||1)*Math.sqrt(opt.keeperBoost||2),390,940);
  b.vx=dx/d*power;b.vy=dy/d*power;b.z=0;b.vz=opt.air&&Math.random()<.7?170+Math.random()*60:0;b.forcedAir=b.vz>0;b.omega=(Math.random()-.5)*7;b.still=0;b.trap=null;b.trapCooldown=.7;
@@ -504,9 +504,13 @@ function positionKeeper(k,dt){
  const co=Math.cos(h.angle),si=Math.sin(h.angle),vu=k.reactiveVelocity??span*Math.cos(k.phase)*max/Math.max(1,span),w=rotationRate();
  k.x=line.x;k.y=line.y;k.vx=-si*vu-w*(k.y-cy);k.vy=co*vu+w*(k.x-cx);
 }
-function step(dt,now){if(stepKickoff(dt,now))return;if(totoMode()){stepToto(dt,now);return}arenaAngle=(arenaAngle+rotationRate()*dt)%(2*Math.PI);advanceClassicObstacles(dt);updateDefensiveCoverage(dt);for(const b of balls){if(b.keeper){positionKeeper(b,dt);continue;}if(b.i===2)ballDynamics(b,dt);else playerDynamics(b,dt);b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.i===2){b.omega=Math.max(-45,Math.min(45,b.omega))*Math.exp(-1.8*dt);if(Math.abs(b.omega)<.08)b.omega=0;b.angle=(b.angle+b.omega*dt)%(2*Math.PI);advanceBallRoll(b,dt);}boundary(b)}
-for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++){let a=balls[i],b=balls[j];if(a.keeper&&b.keeper)continue;if(b.i===2&&!canTouch(a,b))continue;let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),limit=a.rad+b.rad;if(d<limit){let nx=d>1e-8?dx/d:1,ny=d>1e-8?dy/d:0,ia=1/a.mass,ib=1/b.mass,p=(limit-d)/(ia+ib);a.x-=nx*p*ia;a.y-=ny*p*ia;b.x+=nx*p*ib;b.y+=ny*p*ib;let v=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny;if(v>0){if(refereeContact(a,b,nx,ny,v,now))return;const oldVz=b.vz||0;if(b.i===2)narrationBeforeContact(a,b);let impulse=(1+pairElastic())*v/(ia+ib);a.vx-=impulse*ia*nx;a.vy-=impulse*ia*ny;b.vx+=impulse*ib*nx;b.vy+=impulse*ib*ny;if(b.i===2){spinPair(a,b,nx,ny,impulse);kickEffects(a,b,v);narrationAfterContact(a,b,oldVz);registerTouch(a)}}}}
-for(const b of [...balls]){if(b.keeper)continue;boundary(b);let h=scoredGoal(b);if(h){let actor=football?shooter:b.i;let who=actor===null?null:h.owner!==null?1-h.owner:actor;let own=football&&h.owner!==null&&actor!==null&&actor===h.owner;const keeperDeflection=own&&lastTouch?.team===h.owner&&lastTouch?.number===1&&previousTouch?.team===1-h.owner;if(keeperDeflection){actor=1-h.owner;own=false;}let rejected=own&&!validOwnGoal(actor);if(rejected)who=null;if(who!==null){scores[who]++;updateScore();recordGoal(who,own,actor,football?(keeperDeflection?previousTouch?.number:lastTouch?.number):($('classicTeamSize').value==='2'?b.number:null),b);$('notice').textContent=(own?'GOL CONTRA! ':'GOL! ')+names[who];startGoalAnimation(b,h,now,who);}else{$('notice').textContent=rejected?($('ownEnabled').checked?'Gol contra anulado — falta toque de companheiro':'Gol contra anulado — regra desativada'):'Sem gol — nenhum jogador tocou na bola';spawn();}flashUntil=now+1100;kickUntil=now+(who===null?0:GOAL_ANIM_MS);return}if(Math.hypot(b.x-cx,b.y-cy)>(rectangular()?Math.hypot(RX,RY)+100:R+100)){spawn();return}let s=Math.hypot(b.vx,b.vy);if(b.i===2){if(releaseTrappedBall(b,dt,now))s=Math.hypot(b.vx,b.vy);b.still=(b.z||0)>0||b.vz>0?0:s<35?b.still+dt:0;if(b.still>=.65&&!(b.still<1.8&&balls.some(k=>k.keeper&&k.clearActive))){neutralKick(b);s=Math.hypot(b.vx,b.vy);}}if(b.i!==2&&!advancedPlayers()&&s<speed*.7){if(s<1){b.vx=speed;b.vy=0}else{b.vx*=speed*.7/s;b.vy*=speed*.7/s}}let max=b.i===2?speed*2.4:speed*1.35*(b.sprinting?1.3:1);if(s>max){b.vx*=max/s;b.vy*=max/s}}}
+// Classic: build pace per rally and reward real closing-speed impacts; never change football/toto.
+function classicTarget(p){return speed*Math.min(2.2,.65+Math.min(1,(p.classicAge||0)*.09)+(p.classicBoost||0));}
+function classicDrive(p,dt){p.classicAge=(p.classicAge||0)+dt;const target=classicTarget(p),v=Math.hypot(p.vx,p.vy);if(v<1){const a=Math.random()*Math.PI*2;p.vx=Math.cos(a)*target*.65;p.vy=Math.sin(a)*target*.65;}else if(v<target){const k=Math.min(target,v+speed*.65*dt)/v;p.vx*=k;p.vy*=k;}}
+function classicImpact(a,b,v){if(v<speed*.15)return;const gain=Math.min(.25,v/speed*.12);for(const p of [a,b])p.classicBoost=Math.min(.65,(p.classicBoost||0)+gain);}
+function step(dt,now){if(stepKickoff(dt,now))return;if(totoMode()){stepToto(dt,now);return}arenaAngle=(arenaAngle+rotationRate()*dt)%(2*Math.PI);advanceClassicObstacles(dt);updateDefensiveCoverage(dt);for(const b of balls){if(b.keeper){positionKeeper(b,dt);continue;}if(b.i===2)ballDynamics(b,dt);else if(!football)classicDrive(b,dt);else playerDynamics(b,dt);b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.i===2){b.omega=Math.max(-45,Math.min(45,b.omega))*Math.exp(-1.8*dt);if(Math.abs(b.omega)<.08)b.omega=0;b.angle=(b.angle+b.omega*dt)%(2*Math.PI);advanceBallRoll(b,dt);}boundary(b);if(b.i===2)checkClearanceNarration(b)}
+for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++){let a=balls[i],b=balls[j];if(a.keeper&&b.keeper)continue;if(b.i===2&&!canTouch(a,b))continue;let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),limit=a.rad+b.rad;if(d<limit){let nx=d>1e-8?dx/d:1,ny=d>1e-8?dy/d:0,ia=1/a.mass,ib=1/b.mass,p=(limit-d)/(ia+ib);a.x-=nx*p*ia;a.y-=ny*p*ia;b.x+=nx*p*ib;b.y+=ny*p*ib;let v=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny;if(v>0){if(refereeContact(a,b,nx,ny,v,now))return;const oldVz=b.vz||0;if(b.i===2)narrationBeforeContact(a,b);let impulse=(1+pairElastic())*v/(ia+ib);a.vx-=impulse*ia*nx;a.vy-=impulse*ia*ny;b.vx+=impulse*ib*nx;b.vy+=impulse*ib*ny;if(!football)classicImpact(a,b,v);if(b.i===2){spinPair(a,b,nx,ny,impulse);kickEffects(a,b,v);narrationAfterContact(a,b,oldVz);registerTouch(a)}}}}
+for(const b of [...balls]){if(b.keeper)continue;boundary(b);let h=scoredGoal(b);if(h){let actor=football?shooter:b.i;let who=actor===null?null:h.owner!==null?1-h.owner:actor;let own=football&&h.owner!==null&&actor!==null&&actor===h.owner;const keeperDeflection=own&&lastTouch?.team===h.owner&&lastTouch?.number===1&&previousTouch?.team===1-h.owner;if(keeperDeflection){actor=1-h.owner;own=false;}let rejected=own&&!validOwnGoal(actor);if(rejected)who=null;if(who!==null){scores[who]++;updateScore();recordGoal(who,own,actor,football?(keeperDeflection?previousTouch?.number:lastTouch?.number):($('classicTeamSize').value==='2'?b.number:null),b);$('notice').textContent=(own?'GOL CONTRA! ':'GOL! ')+names[who];startGoalAnimation(b,h,now,who);}else{$('notice').textContent=rejected?($('ownEnabled').checked?'Gol contra anulado — falta toque de companheiro':'Gol contra anulado — regra desativada'):'Sem gol — nenhum jogador tocou na bola';spawn();}flashUntil=now+1100;kickUntil=now+(who===null?0:GOAL_ANIM_MS);return}if(Math.hypot(b.x-cx,b.y-cy)>(rectangular()?Math.hypot(RX,RY)+100:R+100)){spawn();return}let s=Math.hypot(b.vx,b.vy);if(b.i===2){if(releaseTrappedBall(b,dt,now))s=Math.hypot(b.vx,b.vy);b.still=(b.z||0)>0||b.vz>0?0:s<35?b.still+dt:0;if(b.still>=.65&&!(b.still<1.8&&balls.some(k=>k.keeper&&k.clearActive))){neutralKick(b);s=Math.hypot(b.vx,b.vy);}}if(football&&b.i!==2&&!advancedPlayers()&&s<speed*.7){if(s<1){b.vx=speed;b.vy=0}else{b.vx*=speed*.7/s;b.vy*=speed*.7/s}}let max=b.i===2?speed*2.4:!football?Math.min(speed*2.2,classicTarget(b)*1.2):speed*1.35*(b.sprinting?1.3:1);if(s>max){b.vx*=max/s;b.vy*=max/s}}}
 function circle(x,y,rad){g.beginPath();g.arc(x,y,rad,0,Math.PI*2)}function imageInside(im,x,y,size){let f=size/Math.max(im.width,im.height);g.drawImage(im,x-im.width*f/2,y-im.height*f/2,im.width*f,im.height*f)}
 // Orientation in world coordinates: rolling about horizontal axes plus contact-induced spin.
 function advanceBallRoll(b,dt,freeSpin=false){
@@ -730,7 +734,7 @@ function refereePenaltyKeeper(A,now){
  playerSphereAdvance(k,k.x-ox,k.y-oy,Math.max(.001,Math.min(.05,(now-(A.keeperLast??now))/1000)),0,0,false);A.keeperLast=now;
 }
 function refereeShoot(A,now){
- const b=A.ball,p=A.shooter,h=A.goal,area=refereeArea(h);
+ const b=A.ball,p=A.shooter,h=A.goal,area=refereeArea(h);clearanceNarrations.delete(b);
  const side=(Math.random()<.5?-1:1),target=world(side*(Math.max(0,half-b.rad-3))*(.35+Math.random()*.65)+(Math.random()-.5)*(A.penalty?12:32),area.L+b.rad*2,h);
  const dx=target.x-b.x,dy=target.y-b.y,d=Math.hypot(dx,dy)||1;
  const power=clip((A.penalty?820:730)*(opt.kickPower||1)*(.83+Math.random()*.33),420,1100);
@@ -1282,7 +1286,7 @@ function stepToto(dt,now){
  for(const p of balls){if(p.i===2)continue;p.change-=dt;if(p.change<=0){p.target=Math.max(.12,1+(Math.random()*2-1)*varPct);p.change=.65+Math.random()*2;}p.f+=(p.target-p.f)*Math.min(1,dt*3);const rate=base*p.f*1.8;totoMove(p,b,dt,rate);p.ring=(p.ring+5*dt)%(2*Math.PI);}
  ballDynamics(b,dt);b.x+=b.vx*dt;b.y+=b.vy*dt;b.angle+=b.omega*dt;b.omega*=Math.exp(-1.8*dt);advanceBallRoll(b,dt);
  for(const p of balls){if(p.i===2||!canTouch(p,b))continue;let dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx),delta=Math.atan2(Math.sin(a-p.ring),Math.cos(a-p.ring)),power=((p.keeper&&!(p.cool>0))||(!p.keeper&&totoActive.has(p.uid)&&!(p.cool>0)&&Math.abs(delta)<.85)),lim=p.rad+b.rad+(power?7:0);if(d>=lim)continue;let nx=d>1e-8?dx/d:1,ny=d>1e-8?dy/d:0;b.x=p.x+nx*(lim+.01);b.y=p.y+ny*(lim+.01);let vn=b.vx*nx+(b.vy-p.vy)*ny;if(vn<0){const oldVz=b.vz||0;narrationBeforeContact(p,b);let e=opt.original?1.96:1+pairElastic(),impulse=-e*vn*b.mass;b.vx-=e*vn*nx;b.vy-=e*vn*ny;spinPair(p,b,nx,ny,impulse);kickEffects(p,b,-vn);registerTouch(p);if(power){let mult=p.keeper?Math.max(2.1,Number($('totoBoost').value)):Number($('totoBoost').value);sprintImpact(p,b,nx,ny,mult);if(p.keeper&&Math.random()<.7){b.forcedAir=true;b.vz=Math.max(b.vz||0,clip(180+Math.hypot(b.vx,b.vy)*.16,185,330));}flashUntil=now+400;$('notice').textContent=p.keeper?'🧤 Sprint fixo do goleiro • '+names[p.i]:'⚡ Sprint • '+names[p.i];}narrationAfterContact(p,b,oldVz);}}
- boundary(b);const h=scoredGoal(b);if(h){let actor=shooter,who=actor===null?null:1-h.owner,own=actor===h.owner;const deflection=own&&lastTouch?.number===1&&previousTouch?.team===1-h.owner;if(deflection){actor=1-h.owner;own=false;}if(own&&!validOwnGoal(actor))who=null;if(who!==null){scores[who]++;updateScore();recordGoal(who,own,actor,deflection?previousTouch?.number:lastTouch?.number,b);$('notice').textContent=(own?'GOL CONTRA! ':'GOL! ')+names[who];startGoalAnimation(b,h,now,who);kickUntil=now+GOAL_ANIM_MS;}else{spawn();$('notice').textContent='Gol anulado';flashUntil=now+900;}return;}
+ boundary(b);checkClearanceNarration(b);const h=scoredGoal(b);if(h){let actor=shooter,who=actor===null?null:1-h.owner,own=actor===h.owner;const deflection=own&&lastTouch?.number===1&&previousTouch?.team===1-h.owner;if(deflection){actor=1-h.owner;own=false;}if(own&&!validOwnGoal(actor))who=null;if(who!==null){scores[who]++;updateScore();recordGoal(who,own,actor,deflection?previousTouch?.number:lastTouch?.number,b);$('notice').textContent=(own?'GOL CONTRA! ':'GOL! ')+names[who];startGoalAnimation(b,h,now,who);kickUntil=now+GOAL_ANIM_MS;}else{spawn();$('notice').textContent='Gol anulado';flashUntil=now+900;}return;}
  if(Math.abs(b.x-cx)>RX+100||Math.abs(b.y-cy)>RY+100){spawn();return;}
  releaseTrappedBall(b,dt,now);let v=Math.hypot(b.vx,b.vy);b.still=(b.z||0)>0||b.vz>0?0:v<35?b.still+dt:0;if(b.still>.65){neutralKick(b);v=Math.hypot(b.vx,b.vy);}if(v>850){b.vx*=850/v;b.vy*=850/v;}else if(!opt.friction&&v>1&&v<140){b.vx*=140/v;b.vy*=140/v;}
  b.omega=Math.max(-45,Math.min(45,b.omega));
@@ -2800,6 +2804,7 @@ const ARENA_AUDIO_ASSETS={
   "save": "audios/narracao/defesa.mp3",
   "intercept": "audios/narracao/interceptou.mp3",
   "longPass": "audios/narracao/passe-longo.mp3",
+  "clearance": "audios/narracao/despejou.mp3",
   "extraIntro": "audios/narracao/tempo-extra.mp3",
   "penIntro": "audios/narracao/oe-penalti.mp3",
   "pretty": "audios/narracao/jogo-bonito.mp3",
@@ -2811,7 +2816,7 @@ const ARENA_AUDIO_ASSETS={
   "nearFoul": "audios/narracao/uma-falta-eh.mp3"
 };
 // V12.12: optional narration extensions; missing sounds do not block a match.
-const EXTRA_AUDIO_KEYS=['save','intercept','longPass','extraIntro','penIntro','pretty','strongBomb','penSave','penOut','penPost','yes','goalEmotion','foul','nearFoul'];
+const EXTRA_AUDIO_KEYS=['save','intercept','longPass','clearance','extraIntro','penIntro','pretty','strongBomb','penSave','penOut','penPost','yes','goalEmotion','foul','nearFoul'];
 // Only narration state, never physics: a predicted pass target belongs to one ball.
 function narrationReceiver(b,team,exclude){
  const v=Math.hypot(b.vx,b.vy);if(v<80||v>=1000)return null;
@@ -2823,6 +2828,7 @@ function narrationReceiver(b,team,exclude){
  }return best;
 }
 function narrationBeforeContact(p,b){
+ clearanceNarrations.delete(b);
  const pass=narrationPasses.get(b);narrationPasses.delete(b);
  if(!pass||p.keeper||pass.team===p.i||stats.clock-pass.at>1.6)return;
  const target=balls.find(q=>q.uid===pass.uid&&q.i===pass.team);if(!target)return;
@@ -2834,11 +2840,15 @@ function narrationNearEdge(b){
  const p=arenaPoint(b.x-cx,b.y-cy);if(rectangular())return Math.abs(p.x)>RX*.66&&Math.abs(p.y)>RY*.66;
  return Math.hypot(p.x,p.y)>R*.72;
 }
+// Mark only an actual strong forward kick in the defender's own area.
+function markClearanceNarration(p,b){if(p.keeper||!football||!running||!['normal','extra'].includes(stage))return false;const h=goals().find(h=>h.owner===p.i);if(!h||!refereeInside(b,h))return false;const v=Math.hypot(b.vx,b.vy),forward=-(b.vx*Math.cos(h.angle)+b.vy*Math.sin(h.angle));if(v<speed*.85||forward<speed*.65||forward<v*.65)return false;clearanceNarrations.set(b,{team:p.i,until:stats.clock+1.1});return true;}
+function checkClearanceNarration(b){const a=clearanceNarrations.get(b);if(!a)return;const h=goals().find(h=>h.owner===a.team);if(!h||stats.clock>a.until||!running||!['normal','extra'].includes(stage)){clearanceNarrations.delete(b);return;}const area=refereeArea(h),q=local(b,h),forward=-(b.vx*Math.cos(h.angle)+b.vy*Math.sin(h.angle));if(Math.abs(q.u)>area.width||q.v>area.L+1||forward<=0){clearanceNarrations.delete(b);return;}if(q.v<area.front){clearanceNarrations.delete(b);ArenaAudio.clearance();}}
 function narrationAfterContact(p,b,oldVz){
  const v=Math.hypot(b.vx,b.vy),target=narrationReceiver(b,p.i,p.uid);
  if(target)narrationPasses.set(b,{uid:target.uid,team:p.i,at:stats.clock});
  const rising=(b.vz||0)>80&&(b.vz||0)>oldVz+25;
  const inward=(b.x-cx)*b.vx+(b.y-cy)*b.vy<0;
+ if(markClearanceNarration(p,b))return;
  if(v>=1000)ArenaAudio.strongShot(v);
  else if(!p.keeper&&rising&&(v<=500||(narrationNearEdge(b)&&inward)))ArenaAudio.longPass();
 }
@@ -2926,6 +2936,7 @@ const ArenaAudio=(()=>{
  function strongShotKey(power){return power>=1500?'bomb':power>=1000?'strongBomb':null;}
  function strongShot(power){const key=strongShotKey(power),now=performance.now();if(live&&key){boostUntil=now+2600;if(buffers[key]&&now-lastBomb>=5500&&narrate([key],1,0))lastBomb=now;}}
  function intercept(){if(buffers.intercept)narrate(['intercept'],2,4500);}
+ function clearance(){if(buffers.clearance&&live){danger=null;narrate(['clearance'],2.5,4500);}}
  function longPass(){if(buffers.longPass)narrate(['longPass'],1,4500);}
  // Only live match goals qualify. Separate quotas for each normal/extra-time half.
  function emotionPeriod(who){
@@ -2963,7 +2974,7 @@ const ArenaAudio=(()=>{
  function penSave(){danger=null;if(buffers.penSave&&live)narrate(['penSave'],2,3500);else save();}
  function penOut(){danger=null;if(buffers.penOut&&live)narrate(['penOut'],2,3500);}
  function penPost(){danger=null;if(buffers.penPost&&live)narrate(['penPost'],2,3500);}
- return {init,recover,reset,finishMatch,stopResultCrowd,start,effect,strongShot,strongShotKey,intercept,longPass,goal,touch,header,save,penSave,penOut,penPost,nearFoul,boundary,afterBoundary,afterGoalNarration,replayIntro,tick,mix,record,detach,get waiting(){return waiting},get whistleDuration(){return buffers.whistle?.duration??1.34},get log(){return log.slice()},get count(){return Object.keys(buffers).length},get bed(){return !!bed},get context(){return ctx}};
+ return {init,recover,reset,finishMatch,stopResultCrowd,start,effect,strongShot,strongShotKey,intercept,longPass,clearance,goal,touch,header,save,penSave,penOut,penPost,nearFoul,boundary,afterBoundary,afterGoalNarration,replayIntro,tick,mix,record,detach,get waiting(){return waiting},get whistleDuration(){return buffers.whistle?.duration??1.34},get log(){return log.slice()},get count(){return Object.keys(buffers).length},get bed(){return !!bed},get context(){return ctx}};
 })();
 
 // A real user gesture can unlock audio even after a tab switch or mobile interruption.
